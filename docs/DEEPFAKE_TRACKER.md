@@ -48,10 +48,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · Markers = files in `Awa
 - [x] P3.3 `evaluate.py --run baseline`: score DEV e1/e2 + EVAL e1/e2/e3 → baseline table §11 (marker `p3_baseline_eval`)
 - [ ] P3.4 (optional) Same for AASIST as an extra comparison row
 
-**P4 · ElevenLabs set (human task, runs in parallel with P2/P3)**
-- [ ] P4.1 Recruit 6–10 consenting speakers, record per §7.2
-- [ ] P4.2 Generate clones, standardize, freeze EVAL-EL (+ optional adapt split), hash it
-- [ ] P4.3 Baseline score EVAL-EL with the pretrained model
+**P4 · Open-source clone set EVAL-OSC / CAL-OSC (replaces the ElevenLabs/own-recordings plan, 2026-11-29; §7.2b)**
+- [x] P4.1 Real voices: Common Voice Urdu 27.0 (CC0, via Mozilla Data Collective API) → 25 speakers (10 F / 13 M / 2 unknown), 1,000 clips on Drive `FYP_OSC_data/speakers`; all 25 passed the base-ECAPA single-speaker check (`selection.csv`: 3 reference + rest real per speaker)
+- [x] P4.2a Clones: OmniVoice (k2-fsa/OmniVoice, Apache-2.0), 12 per speaker = 300 clones (2.3 s/clip on T4), each saying the sentence of a real clip; raw 24 kHz WAV in `clones_raw/`, MP3 32 kHz 48 kbps (Common Voice format) in `clones_mp3/`; 287 OK, 13 LENGTH_ODD (excluded with their paired real clip)
+- [ ] P4.2b `build_osc.py`: preprocess + freeze EVAL-OSC (18 speakers) and CAL-OSC (7 speakers) × E1/E2/E3, add manifest hashes to `frozen_hashes.json` (script written + synthetic-tested 2026-11-29, not yet run on Colab)
+- [ ] P4.3 Score EVAL-OSC with baseline and ft1 (`evaluate.py --run baseline_osc|ft1_osc --sets dev:e2,evalosc:*,calosc:*`); CAL-OSC may calibrate a per-channel threshold
 
 **P5 · Fine-tuning** (recipe §6; D3/D4/D10 decided 2026-11-22)
 - [x] P5.0 `train.py` + `augment.py` written; locally tested (tiny model, CPU): smoke, Ctrl-C save, mid-epoch resume, finished-run guard, config-change guard, fp16 best.pt → evaluate loader
@@ -200,7 +201,7 @@ Upstream stack is old: Python 3.7, torch 1.12.1, a pinned fairseq commit. That c
 | Optional | replay attack: play clone through a phone speaker, re-record via the app |
 | Storage | Drive `raw/elevenlabs/` only (never git) · delete after the FYP |
 
-### 7.2b PROPOSED replacement for 7.2 (2026-11-27): open-source clone set (EVAL-OSC), no own recordings
+### 7.2b ADOPTED replacement for 7.2 (2026-11-29): open-source clone set (EVAL-OSC / CAL-OSC), no own recordings
 Haseeb will not record; supervisor approved using openly licensed audio. Plan (pending go-ahead):
 - **Bona fide:** Mozilla Common Voice Urdu (CC0, consent-based crowdsourcing; anonymous `client_id` gives speaker grouping; download via Mozilla Data Collective). Optional: Google FLEURS `ur_pk` (CC-BY-4.0, on HF).
 - **Clones:** generated locally on Colab with open-source zero-shot cloning models (candidates: OmniVoice, XTTS-v2-Urdu-FT). **Not ElevenLabs**: its policy forbids cloning an identifiable person without their consent, and a CC0 licence is not the speaker's consent to be cloned.
@@ -208,7 +209,8 @@ Haseeb will not record; supervisor approved using openly licensed audio. Plan (p
 - Format-leak guard: Common Voice is crowd-recorded MP3, clones are clean WAV → clones get the same MP3 round trip, then both go through §7.4 + E1/E2/E3.
 - Speaker split: EVAL-OSC (frozen, scored once per model) vs CAL-OSC (threshold calibration only).
 - Bonus: enrol a Common Voice speaker in Awaaz with their real clips, attack with their clone → ECAPA-alone vs ECAPA+detector demo without anyone recording.
-- Rules: research/defence use only; clones stay on Drive, never published; no attempt to identify speakers; delete after the FYP; cite licences in the report.
+- Rules: research/defence use only; clones stay on Drive, never published; no attempt to identify speakers; delete after the FYP; cite licences in the report. OmniVoice's model card prohibits unauthorized cloning/impersonation: our use is a defensive detector test only.
+- **As built (2026-11-29):** Common Voice instead of FLEURS (FLEURS has no speaker IDs). 25 speakers, 3 reference clips each (rotated as cloning reference, never scored), 12 real clips per speaker = bona fide, OmniVoice clone of each of those 12 sentences = spoof. Pre-declared rules (before any scoring): LENGTH_ODD clones (duration outside 0.5–1.6× the real clip) dropped together with the paired real clip; CAL-OSC = 7 speakers (3 F + 3 M + 1, chosen by sha256 order, seed 1234), EVAL-OSC = the other 18; EVAL-OSC scored once per model; sets built by `build_osc.py` with the same preprocessing code as LUMS (imported from `build_eval.py`).
 
 ### 7.3 Splits (D1; freeze in P2.1)
 - LUMS: **8 train / 4 dev / 5 eval speakers**, speaker-disjoint across ALL classes (a speaker's bona fide + VITS + Tacotron go to the same split).
@@ -392,6 +394,7 @@ Reading:
 | Date | Account | Step / run | Git hash | Outcome | Notes |
 |---|---|---|---|---|---|
 | 2026-11-22 | – | P1.1/P1.2 run on Colab | ok | 6,794 files, manifest sha256 38023632…, tar sha256 246626ff84f9… |
+| 2026-11-29 | – | P4.1/P4.2a Common Voice speakers + OmniVoice clones (separate scratch Colab notebook) | – | ok | CV Urdu 27.0: 57,709 well-voted clips, 415 speakers, 285 with ≥15 clips; 25 chosen, all pass ECAPA single-speaker check (median cos 0.59–0.86). Signal check vs real: clones are WAV 24 kHz vs MP3 32 kHz/48 kbps, ~0.15 s vs ~0.6 s edge silence, up to 10–11 kHz content, 3/9 had digital silence, ~15–25 % faster → fixed by MP3 round trip + §7.4 preprocessing. 300 clones, 2.3 s each; 287 OK / 13 LENGTH_ODD |
 | 2026-11-23 | – | P6 eval ft1 (single EVAL pass) | 0cc7985 | ok | EVAL EER E1 3.21 / E2 10.68 / E3 12.98 % (baseline 10.88 / 26.02 / 32.98); τ_dev = 1.10 |
 | 2026-11-23 | acct 2 (switched mid-run) | P5.2 train ft1 | 6e2d591 code (0cc7985 = notebook saved from Colab, no code change) | ok | 10 epochs, 1,925 opt steps, ~7 min train + ~1 min DEV per epoch, 6–9 clips/s; resumed once at epoch 4; best epoch 7: DEV E1 9.86 % / E2 17.14 % (select 13.50 %); checkpoint saves 127–209 s; Trash purge always 0 (replaced copies apparently not trashed, or owned by the other account; irrelevant with 5 TB) |
 | 2026-11-23 | – | P5.1 smoke test on Colab T4 | 647879f | PASS | 9.2 clips/s, GPU peak 9.1 GB (batch 8, no grad-ckpt needed), 3.9 GB checkpoint → Drive in 67 s, reload identical, Trash purge ok; est. ~6 min train + ~4 min DEV per epoch (~1.6 h for 10 epochs) |
