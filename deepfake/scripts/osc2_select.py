@@ -139,8 +139,16 @@ def main() -> None:
         here = Path(a.cv_tar).parent
         sys.exit(f"{a.cv_tar} not found. Files in {here}: {sorted(p.name for p in here.glob('*'))[:20]} -> pass the right one with --cv-tar")
     df = read_validated(Path(a.cv_tar))
+    print(f"validated.tsv: {len(df)} rows | columns {list(df.columns)[:14]}", flush=True)
+    for c in ("up_votes", "down_votes"):
+        if c in df.columns:
+            df[c] = pd.to_numeric(df[c], errors="coerce")
+            print(f"  {c}: non-null {int(df[c].notna().sum())}, min {df[c].min()}, max {df[c].max()}")
     df["base"] = df["path"].map(lambda p: Path(str(p)).name)
+    n_all = len(df)
     df = df[(df.up_votes >= 2) & (df.down_votes == 0)].copy()
+    if not len(df):
+        sys.exit(f"vote filter removed all {n_all} rows. Show the validated.tsv / up_votes / down_votes lines above to Claude.")
     orig_names = {p.name for p in Path(a.orig_dir).rglob("*.mp3")}
     orig_rows = df[df.base.isin(orig_names)]
     orig_clients = set(orig_rows.client_id)
