@@ -63,6 +63,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=str(DRIVE / "osc2_src"))
     ap.add_argument("--limit", type=int, default=0, help="stop after this many NEW clones (mini test)")
+    ap.add_argument("--allow-cpu", action="store_true", help="mini test only: run on CPU (slow, float32) when no GPU is available")
     a = ap.parse_args()
     ensure_dirs()
     src = Path(a.src)
@@ -87,11 +88,13 @@ def main() -> None:
         return
 
     import torch
-    if not torch.cuda.is_available():
+    cpu = not torch.cuda.is_available()
+    if cpu and not (a.allow_cpu and 0 < a.limit <= 12):
         sys.exit(f"No usable GPU for torch (torch {torch.__version__}, cuda build {torch.version.cuda}). Either the runtime is not a GPU one "
                  "(Runtime > Change runtime type > T4) or pip replaced torch with a CPU build: run the 'repair torch' cell, then re-run this cell.")
     from omnivoice import OmniVoice
-    model = OmniVoice.from_pretrained("k2-fsa/OmniVoice", device_map="cuda:0", dtype=torch.float16)
+    model = OmniVoice.from_pretrained("k2-fsa/OmniVoice", device_map="cpu" if cpu else "cuda:0",
+                                      dtype=torch.float32 if cpu else torch.float16)
     new_file = not man_path.exists()
     t0, n_ok, n_odd = time.time(), 0, 0
     with open(man_path, "a", newline="", encoding="utf-8") as fh:
