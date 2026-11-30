@@ -59,3 +59,14 @@ models are a possible later comparison, not the first thing to build.
   (3) a two-model setup only as a labelled comparison.
 
 **Honest limits to state:** no real-call data was measured; E4 and `ft2` do not exist yet; the production threshold still needs calibration on the real channel.
+
+---
+
+## Q3. Does the detector stop modern AI voice clones (e.g. zero-shot cloning tools)?
+**Short answer: not yet, and we measured it.** On our frozen test of 206 real and 206 clone clips (OmniVoice clones of Common Voice Urdu speakers, 18 unseen speakers) the fine-tuned detector's error rate was about 27 % on clean audio and about 45 % on phone-quality audio (50 % is a coin flip). On the older LUMS Urdu fakes it scores 3 % / 11 % / 13 %.
+- **Why:** it was trained on two older speech generators. A newer generator leaves different traces, and the phone channel removes the rest. This is a known problem in the field (poor transfer between generators).
+- **Why not just move the threshold:** when the two groups of scores overlap almost completely, no threshold separates them. We tested on a separate calibration set and saw the same.
+- **What the project still has against cloning:** the Gatekeeper, the random 3-digit liveness challenge (the attacker must generate speech live) and the ECAPA identity check. The detector is an extra layer with stated limits.
+- **What we would do next:** train on clones from a modern generator with new speakers and test on a second, different generator.
+**Honest limits:** one clone generator, 18 test speakers, simulated phone channels, margin of error about ±4–5 points.
+

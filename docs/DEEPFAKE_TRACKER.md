@@ -51,8 +51,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · Markers = files in `Awa
 **P4 · Open-source clone set EVAL-OSC / CAL-OSC (replaces the ElevenLabs/own-recordings plan, 2026-11-29; §7.2b)**
 - [x] P4.1 Real voices: Common Voice Urdu 27.0 (CC0, via Mozilla Data Collective API) → 25 speakers (10 F / 13 M / 2 unknown), 1,000 clips on Drive `FYP_OSC_data/speakers`; all 25 passed the base-ECAPA single-speaker check (`selection.csv`: 3 reference + rest real per speaker)
 - [x] P4.2a Clones: OmniVoice (k2-fsa/OmniVoice, Apache-2.0), 12 per speaker = 300 clones (2.3 s/clip on T4), each saying the sentence of a real clip; raw 24 kHz WAV in `clones_raw/`, MP3 32 kHz 48 kbps (Common Voice format) in `clones_mp3/`; 287 OK, 13 LENGTH_ODD (excluded with their paired real clip)
-- [~] P4.2b `build_osc.py` RUN on Colab 2026-11-30: EVAL-OSC 412 files (206/206, 18 speakers), CAL-OSC 162 (81/81, 7 speakers) × E1/E2/E3. Cheap-feature probe on CAL-OSC: AUC 0.723 (E1), 0.578 (E2), 0.589 (E3) → mild clean-audio cue; **decision pending** (recommended: freeze as built, headline = E2/E3). Then add manifest hashes (full list in the Colab output; short forms in `docs/REPORT_NOTES.md` §9.7) to `frozen_hashes.json`
-- [ ] P4.3 Score EVAL-OSC with baseline and ft1 (`evaluate.py --run baseline_osc|ft1_osc --sets dev:e2,evalosc:*,calosc:*`); CAL-OSC may calibrate a per-channel threshold
+- [x] P4.2b (FROZEN as built 2026-11-30) `build_osc.py` RUN on Colab 2026-11-30: EVAL-OSC 412 files (206/206, 18 speakers), CAL-OSC 162 (81/81, 7 speakers) × E1/E2/E3. Cheap-feature probe on CAL-OSC: AUC 0.723 (E1), 0.578 (E2), 0.589 (E3) → mild clean-audio cue; **decision pending** (recommended: freeze as built, headline = E2/E3). Then add manifest hashes (full list in the Colab output; short forms in `docs/REPORT_NOTES.md` §9.7) to `frozen_hashes.json`
+- [x] P4.3 DONE 2026-11-30, one pass each, results in §11 (FAILS on modern clones). Score EVAL-OSC with baseline and ft1 (`evaluate.py --run baseline_osc|ft1_osc --sets dev:e2,evalosc:*,calosc:*`); CAL-OSC may calibrate a per-channel threshold
 
 **P5 · Fine-tuning** (recipe §6; D3/D4/D10 decided 2026-11-22)
 - [x] P5.0 `train.py` + `augment.py` written; locally tested (tiny model, CPU): smoke, Ctrl-C save, mid-epoch resume, finished-run guard, config-change guard, fp16 best.pt → evaluate loader
@@ -263,7 +263,13 @@ Every result row records: model checkpoint, git hash of eval code, manifest hash
 | DEV-LUMS E1 (1,593: 800/793) | `manifests/proc_dev_e1.csv` | db175c014d6aaccf7ffc3f9641d7c5ed5eec80d4d2891d9d8a2679f19110e8a5 | 2026-11-22 |
 | DEV-LUMS E2 | `manifests/proc_dev_e2.csv` | fb3cbd7e1d55cd24fc4a03c7d2aaf4ebba8edbb06b07767aec9a10b7d425bc0f | 2026-11-22 |
 | TRAIN-LUMS E1 (3,088: 1499/1589) | `manifests/proc_train_e1.csv` | f7f51080a5101da55fb30fad3d99fcb0ad4798d91e062352353d2a559bb09a31 | 2026-11-22 |
-| EVAL-EL | | _TBD_ | |
+| EVAL-OSC E1 (412: 206/206, 18 spk) | `manifests/proc_evalosc_e1.csv` | 1d6fb4630e3b03f6a52d53272fda4526e474824d375237dc43e7f6d3e7ad48e8 | 2026-11-30 |
+| EVAL-OSC E2 | `manifests/proc_evalosc_e2.csv` | 8dacfb5bb8d29d4d4eb577b052ff319db217820dc7c1b07092dd83884cd4050a | 2026-11-30 |
+| EVAL-OSC E3 | `manifests/proc_evalosc_e3.csv` | 63e4685b951f26d689934df41e15aeae2fb08320090752aad28ee151bad710d6 | 2026-11-30 |
+| CAL-OSC E1 (162: 81/81, 7 spk) | `manifests/proc_calosc_e1.csv` | 2c3880c5dbd2b59eb74e08cb5393dd492b176cbf075579f15dd6e3c5fa3ab6d5 | 2026-11-30 |
+| CAL-OSC E2 | `manifests/proc_calosc_e2.csv` | 3dafa0f4a72f1f12c1d72230a199b4f71423033593a16ba6553872a3e2077c26 | 2026-11-30 |
+| CAL-OSC E3 | `manifests/proc_calosc_e3.csv` | 7e7324bda88e74a4f19a32a2ba50b633cc9acfad0122cb480f4a9b5ccb06c9d5 | 2026-11-30 |
+| EVAL-EL | | _not built (replaced by OSC, §7.2b)_ | |
 
 ---
 
@@ -388,6 +394,23 @@ Reading:
 - Multi-window scoring gives no consistent gain on channel conditions → keep primary (first window) for deployment (also cheaper).
 - Caveat: E2/E3 are simulated channels close to the training augmentation; EVAL-EL is the out-of-distribution check.
 
+### EVAL-OSC / CAL-OSC (modern OmniVoice clones vs Common Voice real speakers), 2026-11-30, one pass per model
+Runs `baseline_osc` and `ft1_osc` (code efcc468, T4). τ_dev (dev E2 EER point): baseline −12.48, ft1 +1.10. Primary window. n = 206 real / 206 clone (EVAL), 81 / 81 (CAL). 95 % CI is roughly ±4–5 EER points at n = 206.
+| EVAL-OSC | E1 clean | E2 telephony | E3 tel+Opus |
+|---|---|---|---|
+| baseline EER % (AUC) | 30.10 (0.744) | 45.63 (0.589) | 41.75 (0.612) |
+| ft1 EER % (AUC) | 27.18 (0.782) | 45.15 (0.591) | 43.69 (0.595) |
+| ft1 at τ_dev: bona fide reject / clone accept % | 7.3 / 66.5 | 54.4 / 31.1 | 68.4 / 18.0 |
+| (ft1 on EVAL-LUMS, for contrast) EER % | 3.21 | 10.68 | 12.98 |
+CAL-OSC (different speakers) agrees: ft1 EER 38.3 / 45.7 / 48.2 %, AUC 0.65 / 0.54 / 0.51; baseline 43.2 / 50.6 / 50.6 %. Multi-window gives the same picture (ft1 26.7 / 45.2 / 43.7).
+Score medians (ft1): EVAL-OSC E1 real 6.39 vs clone 2.37; E2 0.65 vs −0.21; E3 −0.36 vs −1.33 (the two distributions overlap almost completely under telephony). Real Common Voice audio also scores LOWER than real LUMS audio (ft1 E2 median 0.65 vs 4.61 on DEV), i.e. there is a second, bona-fide-side domain shift (noisy short crowd-sourced clips vs clean long studio clips).
+**Reading:**
+- ft1 does NOT transfer to a modern zero-shot clone generator. Clean audio: weak separation (EER 27 %, AUC 0.78); telephony: chance level (EER 45 %, AUC 0.59, CAL AUC 0.51–0.54). Fine-tuning on LUMS gave only +3 pts AUC on clean and nothing on telephony.
+- Threshold calibration cannot rescue this: at AUC ≈ 0.55 no threshold works, so a CAL-OSC τ is pointless and was not applied. At τ_dev the detector either lets 2/3 of the clones through (E1) or rejects over half the real callers (E2/E3).
+- On clean audio the detector (AUC 0.78) is only modestly above the cheap-feature probe (AUC 0.72 from high-frequency energy/crest/duration), so even the clean-audio separation may partly be generator or dataset artefacts rather than genuine deepfake cues. Do not claim it.
+- Cause (hypothesis, not tested): LUMS fakes are two older TTS systems (Tacotron-style and VITS); OmniVoice is a modern zero-shot cloner. Typical cross-generator gap. The telephony channel then removes the remaining cues.
+- Consequence for claims: ft1 is validated only for LUMS-type attacks (EVAL-LUMS table above). It must not be presented as protection against modern voice cloning.
+
 
 ---
 
@@ -395,6 +418,7 @@ Reading:
 | Date | Account | Step / run | Git hash | Outcome | Notes |
 |---|---|---|---|---|---|
 | 2026-11-22 | – | P1.1/P1.2 run on Colab | ok | 6,794 files, manifest sha256 38023632…, tar sha256 246626ff84f9… |
+| 2026-11-30 | – | P4.3 evaluate.py baseline_osc + ft1_osc (one pass each), sets dev:e2, evalosc e1–e3, calosc e1–e3 | efcc468 | ok, RESULT NEGATIVE | OSC manifests frozen (hashes §8.5). ft1 EVAL-OSC EER 27.2 / 45.2 / 43.7 % (AUC 0.78 / 0.59 / 0.60); baseline 30.1 / 45.6 / 41.8 %; see §11. 15–16 files/s on T4 |
 | 2026-11-30 | – | P4.2b build_osc.py on Colab + shortcut probe on CAL-OSC | efcc468 | ok, decision pending | built EVAL-OSC (412) / CAL-OSC (162); 13 LENGTH_ODD pairs excluded; leak check E1 hf energy real 3.3e-9 vs fake 9.0e-10, mean length 3.57 vs 3.16 s; probe (leave-speaker-out, 11 cheap features, CAL only) AUC E1 0.723 (hf_energy 0.751, 6–7 kHz band 0.651, crest 0.638, duration 0.593), E2 0.578, E3 0.589. Nothing scored on OSC yet; hashes not yet frozen |
 | 2026-11-29 | – | P4.1/P4.2a Common Voice speakers + OmniVoice clones (separate scratch Colab notebook) | – | ok | CV Urdu 27.0: 57,709 well-voted clips, 415 speakers, 285 with ≥15 clips; 25 chosen, all pass ECAPA single-speaker check (median cos 0.59–0.86). Signal check vs real: clones are WAV 24 kHz vs MP3 32 kHz/48 kbps, ~0.15 s vs ~0.6 s edge silence, up to 10–11 kHz content, 3/9 had digital silence, ~15–25 % faster → fixed by MP3 round trip + §7.4 preprocessing. 300 clones, 2.3 s each; 287 OK / 13 LENGTH_ODD |
 | 2026-11-23 | – | P6 eval ft1 (single EVAL pass) | 0cc7985 | ok | EVAL EER E1 3.21 / E2 10.68 / E3 12.98 % (baseline 10.88 / 26.02 / 32.98); τ_dev = 1.10 |
@@ -434,6 +458,7 @@ Reading:
 | D4 | Train augmentation set/probabilities | DECIDED 2026-11-22 (§6) |
 | D5 | Add AASIST comparison row? | optional |
 | D6 | ElevenLabs model/version for clones | P4 |
+| D11 | After the negative OSC result: (a) report as a limitation and keep ft1 only for LUMS-type attacks, or (b) train `ft2` with OmniVoice-clone training data from NEW Common Voice speakers (disjoint from the 25) plus codec/telephony augmentation, evaluated on EVAL-OSC with one pass and, for true generalisation, on a second open generator | OPEN, awaiting user |
 | D7 | Repo private or public (decides whether `GITHUB_TOKEN` is needed) | P0 |
 
 ## 15. Training pitfalls checklist (read before writing/running P5)
