@@ -156,7 +156,7 @@ One scoring pass per model, sets frozen first (hashes in tracker §8.5). EVAL-OS
 
 ## 11. Not done yet / next steps
 1. DONE: OSC hashes frozen. 2. DONE: baseline_osc and ft1_osc scored once (§9.9). 3. CAL-OSC threshold: not useful at AUC about 0.55.
-3b. NEW (D11): decide between reporting the cross-generator failure as a limitation, or training `ft2` with modern-clone data from new speakers and testing on a second generator.
+3b. D11 DECIDED 2026-11-30: try `ft2` (from pretrained; new Common Voice speakers, real + OmniVoice clones; tested on EVAL-LUMS, EVAL-OSC and, if the quality gate passes, an XTTS-clone set). Pass/fail rules R1–R3 were written before any ft2 number (tracker §16). If it fails, the ft1 negative result is the report's generalisation finding.
 4. System-level demo: enrol a Common Voice speaker in Awaaz with real clips, attack with their clone → ECAPA alone accepts vs ECAPA + detector blocks (ECAPA used is the fine-tuned Awaaz model, threshold 0.2393).
 5. P7 backend integration (`backend/src/verification/spoof_detector.py`, after Gatekeeper, AuthLog reason, forensics UI, Docker prefetch, CPU latency check; fp16/int8 or AASIST fallback if too slow).
 6. P8 report + demo. Optional: `ft2` only if E4/OSC shows a clear need; two-model (clean vs narrowband) option only as a comparison; add DEMO_QA entries; revoke Mozilla API key.

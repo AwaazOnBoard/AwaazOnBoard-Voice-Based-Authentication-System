@@ -53,6 +53,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · Markers = files in `Awa
 - [x] P4.2a Clones: OmniVoice (k2-fsa/OmniVoice, Apache-2.0), 12 per speaker = 300 clones (2.3 s/clip on T4), each saying the sentence of a real clip; raw 24 kHz WAV in `clones_raw/`, MP3 32 kHz 48 kbps (Common Voice format) in `clones_mp3/`; 287 OK, 13 LENGTH_ODD (excluded with their paired real clip)
 - [x] P4.2b (FROZEN as built 2026-11-30) `build_osc.py` RUN on Colab 2026-11-30: EVAL-OSC 412 files (206/206, 18 speakers), CAL-OSC 162 (81/81, 7 speakers) × E1/E2/E3. Cheap-feature probe on CAL-OSC: AUC 0.723 (E1), 0.578 (E2), 0.589 (E3) → mild clean-audio cue; frozen as built, manifest hashes added to `frozen_hashes.json` (§8.5)
 - [x] P4.3 DONE 2026-11-30, one pass each, results in §11 (FAILS on modern clones). Score EVAL-OSC with baseline and ft1 (`evaluate.py --run baseline_osc|ft1_osc --sets dev:e2,evalosc:*,calosc:*`); CAL-OSC may calibrate a per-channel threshold
+- [ ] P5.3 D11-B `ft2` (plan §16): select speakers (osc2_select) → OmniVoice clones (osc2_generate) → XTTS clones for the unseen-generator exam (gen_xtts_eval) → quality gate (clone_quality) → build trainosc/devosc/evaloscx (build_osc2) → train `ft2` from PRETRAINED → ONE scoring pass → apply R1–R3
 
 **P5 · Fine-tuning** (recipe §6; D3/D4/D10 decided 2026-11-22)
 - [x] P5.0 `train.py` + `augment.py` written; locally tested (tiny model, CPU): smoke, Ctrl-C save, mid-epoch resume, finished-run guard, config-change guard, fp16 best.pt → evaluate loader
@@ -345,6 +346,12 @@ state/        *.done markers   ·   logs/events.log (one line per event, all acc
 | `metrics.py` | EER / AUC / rates at τ |
 | `splits/frozen_hashes.json` | frozen manifest hashes (scripts refuse to run on a changed set) |
 | `scripts/train.py` | P5: resumable fine-tuning (`--smoke`, `--run`) |
+| `scripts/osc2_select.py` | D11-B step 1: choose 150 train + 30 dev NEW Common Voice speakers (disjoint from the 25 and their sentences), base-ECAPA single-speaker check, 3 refs + 12 real clips each |
+| `scripts/osc2_generate.py` | D11-B step 2: OmniVoice clones for those speakers (resumable, MP3 32 kHz/48 kbps like Common Voice, length flag) |
+| `scripts/gen_xtts_eval.py` | D11-B step 3: XTTS-v2-Urdu clones of the 18 EVAL-OSC sentences (unseen generator; run in its own scratch runtime) |
+| `scripts/clone_quality.py` | D11-B quality gate: speaker similarity + Whisper intelligibility of clones vs real ceiling |
+| `scripts/build_osc2.py` | D11-B: `trainval` builds trainosc/devosc; `xeval` builds evaloscx (refuses rebuild without `--force`) |
+| `colab/AwaazOSC2_scratch.ipynb` | scratch notebook for steps 1–3 (never run MASTER SEQUENCE there) |
 | `augment.py` | label-blind channel augmentation |
 | `colab/AwaazDeepfake.ipynb` | thin runner notebook (MASTER SEQUENCE + one cell per step) |
 | `splits/` | frozen split JSONs (P2) |
@@ -458,7 +465,7 @@ Score medians (ft1): EVAL-OSC E1 real 6.39 vs clone 2.37; E2 0.65 vs −0.21; E3
 | D4 | Train augmentation set/probabilities | DECIDED 2026-11-22 (§6) |
 | D5 | Add AASIST comparison row? | optional |
 | D6 | ElevenLabs model/version for clones | P4 |
-| D11 | After the negative OSC result: (a) report as a limitation and keep ft1 only for LUMS-type attacks, or (b) train `ft2` with OmniVoice-clone training data from NEW Common Voice speakers (disjoint from the 25) plus codec/telephony augmentation, evaluated on EVAL-OSC with one pass and, for true generalisation, on a second open generator | OPEN, awaiting user |
+| D11 | After the negative OSC result: report as limitation (A) or train `ft2` with modern-clone data (B) | DECIDED 2026-11-30: B (user: "we have time to try B"). The A write-up stays as the fallback and the ft1 results stay in the report either way. Plan §16 |
 | D7 | Repo private or public (decides whether `GITHUB_TOKEN` is needed) | P0 |
 
 ## 15. Training pitfalls checklist (read before writing/running P5)
@@ -487,3 +494,20 @@ Things that would silently ruin results, and how each is handled.
 | 20 | Resuming with a changed recipe | config hash stored in the checkpoint; mismatch → refuse (`--force-config` to override) |
 | 21 | Format leak in EVAL-EL (browser Opus vs ElevenLabs MP3) | clones get the same Opus round trip as bona fide (§7.2) |
 
+---
+## 16. D11-B plan: `ft2` (decided 2026-11-30)
+**Goal:** a detector that also catches modern zero-shot clones, without losing what ft1 does on LUMS attacks.
+**Why from PRETRAINED, not from ft1:** same recipe as ft1 (§6) with the training data widened. Starting from ft1 would only risk forgetting and mixes two training stories; ft1 stays the clean comparison.
+**Data (all new, disjoint from the original 25 speakers and their sentences):**
+- 150 train + 30 dev Common Voice Urdu speakers (CC0). Per speaker: 12 real clips + 12 OmniVoice clones of the same sentences, 3 reference clips (rotated). About 3.6k real + 3.6k clone train clips, 720 dev.
+- Real Common Voice clips are in training too, so the model cannot learn "Common Voice style = fake". Clones are MP3 round-tripped to match Common Voice.
+- Train sets: `train:e1` (LUMS) + `trainosc:e1`. Selection: mean EER of dev:e1, dev:e2, devosc:e1, devosc:e2 (profile `ft2` in `config.json`, `train.py --profile ft2`). EVAL/CAL sets are refused by the loader.
+**Exams (frozen, ONE pass each):** EVAL-LUMS (E1–E3), EVAL-OSC (same generator, new speakers, E1–E3), EVAL-OSCX (same 18 speakers/sentences, clones from XTTS-v2-Urdu-FT, a generator ft2 never saw; only if it passes the quality gate).
+**Pre-declared rules (written before any ft2 number exists):**
+- R1 no forgetting: EVAL-LUMS EER of ft2 within +3 points of ft1 (3.21 / 10.68 / 12.98) on each condition.
+- R2 same-generator gain: EVAL-OSC E2 and E3 EER <= 30 % with AUC >= 0.75.
+- R3 unseen generator: report EVAL-OSCX whatever it is. Only R1 + R2 + decent OSCX supports "generalises"; R1 + R2 alone supports "catches OmniVoice-type clones".
+**Threats to validity (state in the report):** Common Voice vs clone artefacts (compare ft2 AUC with the cheap-feature probe, 0.72 clean / 0.58–0.59 telephony); one clone generator in training; XTTS quality unverified until the gate; no real GSM/AMR codecs; CPU latency unmeasured; detector must run after the Gatekeeper (silence scores as real).
+**Cost (T4):** generation about 1.5 h, build about 1 h, training about 2.5–3 h (8 epochs, about 7.4 clips/s), scoring about 20 min.
+**If R2 fails:** report as an honest negative with ft1 + ft2 numbers (option A write-up). No retry on EVAL sets; any change gets a new set name.
+**Safety/ethics:** research and defence use only; OmniVoice model card forbids unauthorised cloning; clones stay on Drive, never published; no speaker identification; delete after the FYP; cite licences (CC0, Apache-2.0, MIT).

@@ -148,5 +148,22 @@
         0.95
       ]
     }
+  },
+  "train_profiles": {
+    "_comment": "Overrides merged over `train` when train.py --profile NAME is used. ft2 (2026-11-30, D11 option B): SAME recipe as ft1, more data: LUMS train + TRAIN-OSC (OmniVoice clones vs real Common Voice, new speakers). Model init = pretrained (NOT ft1).",
+    "ft2": {
+      "train_sets": [
+        "train:e1",
+        "trainosc:e1"
+      ],
+      "dev_sets": [
+        "dev:e1",
+        "dev:e2",
+        "devosc:e1",
+        "devosc:e2"
+      ],
+      "select_metric": "mean EER of dev:e1, dev:e2, devosc:e1, devosc:e2 (primary window); lower is better",
+      "max_epochs": 8
+    }
   }
 }

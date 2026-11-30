@@ -2,6 +2,7 @@
 
   python deepfake/scripts/train.py --smoke            # ~10 min: speed, memory, checkpoint save/reload, Drive purge
   python deepfake/scripts/train.py --run ft1          # real run; re-run the same command after any disconnect
+  python deepfake/scripts/train.py --run ft2 --profile ft2   # D11-B: same recipe, + TRAIN-OSC clone data (config.json train_profiles)
 
 Bulletproofing (tracker §15):
   * auto-resume from <run>_last.pt (local SSD copy if newer, else Drive), mid-epoch, at an exact batch position
@@ -93,8 +94,8 @@ def load_items(sets):
     items, counts = [], {}
     for s in sets:
         split, cond = s.split(":")
-        if split in ("eval",):
-            raise SystemExit("REFUSING: eval data can never be used for training (Golden rule 2).")
+        if split.startswith(("eval", "cal", "dev")):
+            raise SystemExit("REFUSING: eval/cal/dev data can never be used for training (Golden rule 2).")
         df, root = ensure_local_set(split, cond)
         for r in df.itertuples(index=False):
             items.append((str(wav_path(root, split, cond, r.relpath)), LABEL[r.label]))
@@ -234,7 +235,7 @@ def dev_eval(model, dev, sets, limit=None):
     try:
         for s in sets:
             split, cond = s.split(":")
-            assert split == "dev", "early stopping / model selection may only use DEV"
+            assert split in ("dev", "devosc"), "early stopping / model selection may only use DEV sets"
             df, root = ensure_local_set(split, cond)
             df = df.sort_values("relpath")
             if limit:
@@ -262,6 +263,7 @@ def dev_eval(model, dev, sets, limit=None):
 
 # ============================================================================ main
 def main():
+    global TC
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", default="ft1")
     ap.add_argument("--smoke", action="store_true")
@@ -270,7 +272,11 @@ def main():
     ap.add_argument("--grad-ckpt", action="store_true", help="gradient checkpointing (use if CUDA out of memory)")
     ap.add_argument("--force-config", action="store_true")
     ap.add_argument("--smoke-steps", type=int, default=12)
+    ap.add_argument("--profile", default=None, help="name in config.json train_profiles (e.g. ft2); merged over `train`")
     a = ap.parse_args()
+    if a.profile:
+        TC = {**CFG["train"], **CFG["train_profiles"][a.profile]}
+        print(f"profile {a.profile}: train_sets={TC['train_sets']} dev_sets={TC['dev_sets']} max_epochs={TC['max_epochs']}", flush=True)
     if a.smoke:
         a.run = "smoke"
 
