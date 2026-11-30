@@ -94,7 +94,7 @@ def read_validated(tar_path: Path):
     import pandas as pd
     with tarfile.open(tar_path, "r|gz") as tf:
         for m in tf:
-            if m.isfile() and m.name.endswith("validated.tsv") and "/ur/" in "/" + m.name:
+            if m.isfile() and Path(m.name).name == "validated.tsv" and "/ur/" in "/" + m.name:
                 data = tf.extractfile(m).read()
                 return pd.read_csv(io.BytesIO(data), sep="\t", quoting=3, low_memory=False)
     raise SystemExit("validated.tsv not found in the tar")
