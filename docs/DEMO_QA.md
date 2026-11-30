@@ -31,3 +31,31 @@ narrowband error by about 60 %, and the gap between clean and narrowband shrank 
   production threshold must be calibrated on the real call/app channel.
 - Possible extension: add an extra eval condition with a real AMR-NB codec round trip (as a new, separately named set,
   never by changing the frozen sets).
+
+---
+
+## Q2. What if we retrain on real 2G phone audio? Would it improve 2G and keep the clean 3.2 %? Or should we run two models?
+*Asked 2026-11-27. Reconstructed 2026-11-30 from the question (the original chat answer was not saved verbatim). These are reasoned expectations, **not measurements**: no real-2G run exists yet, so no numbers are quoted.*
+
+**Short answer:** retraining on real 2G audio should help real 2G calls, and a single model can very likely keep its clean
+performance if the training mix still contains clean and wideband audio. This has to be verified, not assumed. Two separate
+models are a possible later comparison, not the first thing to build.
+
+**What we expect, and why**
+- *Better on real 2G:* today's narrowband numbers (E2 10.7 %, E3 13.0 %) come from **simulated** channels (band-pass + noise, Opus).
+  Real 2G adds codec artefacts (GSM-FR / AMR-NB) and packet loss that the model has never seen. Training on them (or on our data passed
+  through those codecs) should reduce real-call error. The gain shows on a real-codec test set (the proposed E4), not necessarily on E2/E3.
+- *Clean performance:* the risk is forgetting. ft1 already trains on a mix (clean, noise, telephony, Opus, same probabilities for real and fake),
+  and that is why clean stayed at 3.2 % while narrowband improved. A new run would keep that mix and add real-codec samples, never train on narrowband only.
+  We would keep the new model only if clean EER stays within the normal spread (5 eval speakers means several points of noise) on the same frozen sets.
+- *Cheapest route to "real 2G" data:* push the existing LUMS clips through real codecs (e.g. AMR-NB / GSM via ffmpeg, if the codec is available; to be checked)
+  instead of recording phone calls. Recorded real calls would be better but are slower, costlier and raise consent questions.
+
+**Two models (clean/wideband model + narrowband model)?**
+- Pros: each can specialise.
+- Cons: two 340 M-parameter models = about double the memory and CPU time; needs a channel detector (bandwidth / codec) that can be wrong, and a wrong pick
+  applies the wrong model; twice the maintenance and evaluation. Our single mixed-training model already shrank the clean-vs-narrowband gap from 22 to about 10 points.
+- Suggested order: (1) build E4 (real codec round trip, new named set) and measure ft1 on it; (2) only if E4 is clearly worse than E2, train `ft2` (mixed, plus codec data);
+  (3) a two-model setup only as a labelled comparison.
+
+**Honest limits to state:** no real-call data was measured; E4 and `ft2` do not exist yet; the production threshold still needs calibration on the real channel.
