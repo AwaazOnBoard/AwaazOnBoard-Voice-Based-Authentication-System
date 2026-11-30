@@ -87,6 +87,9 @@ def main() -> None:
         return
 
     import torch
+    if not torch.cuda.is_available():
+        sys.exit(f"No usable GPU for torch (torch {torch.__version__}, cuda build {torch.version.cuda}). Either the runtime is not a GPU one "
+                 "(Runtime > Change runtime type > T4) or pip replaced torch with a CPU build: run the 'repair torch' cell, then re-run this cell.")
     from omnivoice import OmniVoice
     model = OmniVoice.from_pretrained("k2-fsa/OmniVoice", device_map="cuda:0", dtype=torch.float16)
     new_file = not man_path.exists()
