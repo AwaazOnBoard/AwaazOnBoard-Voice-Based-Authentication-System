@@ -1155,6 +1155,11 @@ async def verify_voice(
             "session_id": session_id,
             "message": denial_msg
         }
+        if authenticated:
+            # Registered display name, so consumers (e.g. the bank) can greet the real person.
+            _cust = db.query(Customer).filter(Customer.customer_id == _normalize_cnic(user_id)).first()
+            if _cust and _cust.full_name:
+                final_response["customer_name"] = _cust.full_name
 
         # ==========================================
         # STEP 3: SAVE TO DATABASE (Updates Dashboard!)

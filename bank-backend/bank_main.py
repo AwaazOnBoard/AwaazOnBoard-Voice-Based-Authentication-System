@@ -139,9 +139,6 @@ def seed_database() -> None:
             if not acc:
                 db.add(Account(**seed))
                 print(f"🌱 Seeded account: {seed['cnic']} ({seed['full_name']}, PKR {seed['balance']:,.0f})")
-            elif acc.full_name != seed["full_name"]:
-                acc.full_name = seed["full_name"]
-                print(f"🌱 Renamed account holder: {seed['cnic']} -> {seed['full_name']}")
         db.commit()
     finally:
         db.close()
@@ -1241,6 +1238,15 @@ async def bank_login(
             status_code=401,
             detail="Voice verified, but no bank account is linked to this CNIC.",
         )
+
+    # Use the name the customer was registered with in Awaaz (the identity provider owns it).
+    try:
+        reg_name = (awaaz_resp.json().get("customer_name") or "").strip()
+    except ValueError:
+        reg_name = ""
+    if reg_name and reg_name != account.full_name:
+        account.full_name = reg_name
+        db.commit()
 
     return {
         "status": "AUTHENTICATED",
