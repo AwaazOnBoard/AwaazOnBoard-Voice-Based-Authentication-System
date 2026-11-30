@@ -499,7 +499,7 @@ Things that would silently ruin results, and how each is handled.
 **Goal:** a detector that also catches modern zero-shot clones, without losing what ft1 does on LUMS attacks.
 **Why from PRETRAINED, not from ft1:** same recipe as ft1 (§6) with the training data widened. Starting from ft1 would only risk forgetting and mixes two training stories; ft1 stays the clean comparison.
 **Data (all new, disjoint from the original 25 speakers and their sentences):**
-- 150 train + 30 dev Common Voice Urdu speakers (CC0). Per speaker: 12 real clips + 12 OmniVoice clones of the same sentences, 3 reference clips (rotated). About 3.6k real + 3.6k clone train clips, 720 dev.
+- 150 train + 30 dev Common Voice Urdu speakers (CC0). Per speaker: 12 real clips + 12 OmniVoice clones of the same sentences, 3 reference clips (rotated). Train: 1,800 real + 1,800 clones; dev: 360 + 360 (before trimming/drops). Step 1 DONE 2026-11-30: 237 candidates, 7 failed the checks, 180 accepted (train 87 M / 37 F / 26 unknown; dev 19 / 7 / 4; median ECAPA cos 0.77), 2,160 real clips + 540 refs on Drive `osc2_src`. Male-heavy and few female speakers: report it.
 - Real Common Voice clips are in training too, so the model cannot learn "Common Voice style = fake". Clones are MP3 round-tripped to match Common Voice.
 - Train sets: `train:e1` (LUMS) + `trainosc:e1`. Selection: mean EER of dev:e1, dev:e2, devosc:e1, devosc:e2 (profile `ft2` in `config.json`, `train.py --profile ft2`). EVAL/CAL sets are refused by the loader.
 **Exams (frozen, ONE pass each):** EVAL-LUMS (E1–E3), EVAL-OSC (same generator, new speakers, E1–E3), EVAL-OSCX (same 18 speakers/sentences, clones from XTTS-v2-Urdu-FT, a generator ft2 never saw; only if it passes the quality gate).
