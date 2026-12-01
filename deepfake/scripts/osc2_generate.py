@@ -58,17 +58,29 @@ def ref_wav16k(src: Path, dst: Path):
     return str(dst)
 
 
+def real_speech_seconds(mp3: Path) -> float:
+    """Length of the real clip after the same edge-silence trim used in the build (keeps internal pauses)."""
+    import numpy as np
+    from deepfake.scripts.osc2_select import decode16k
+    from deepfake.scripts.build_eval import _trim
+    return len(_trim(decode16k(mp3))) / 16000
+
+
 def main() -> None:
     import pandas as pd
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=str(DRIVE / "osc2_src"))
     ap.add_argument("--limit", type=int, default=0, help="stop after this many NEW clones (mini test)")
+    ap.add_argument("--pace-match", action="store_true",
+                    help="pace-matched clones: ask OmniVoice for the SAME length as the real clip's trimmed speech (keeps its pauses/pace). "
+                         "Writes clones_pm_mp3/ + clones_pm_manifest.csv; the normal set is left untouched")
     ap.add_argument("--allow-cpu", action="store_true", help="mini test only: run on CPU (slow, float32) when no GPU is available")
     a = ap.parse_args()
     ensure_dirs()
     src = Path(a.src)
     sel = pd.read_csv(src / "selection.csv")
-    man_path = src / "clones_manifest.csv"
+    sub, mname = ("clones_pm_mp3", "clones_pm_manifest.csv") if a.pace_match else ("clones_mp3", "clones_manifest.csv")
+    man_path = src / mname
     done = set(pd.read_csv(man_path).clone_id) if man_path.exists() else set()
 
     jobs = []
@@ -105,11 +117,14 @@ def main() -> None:
             cid = f"{sid}_{k:02d}"
             refp = ref_wav16k(src / "speakers" / sid / ref.file, LOCAL / "tmp" / "osc2_refs" / f"{sid}_{Path(ref.file).stem}.wav")
             torch.manual_seed(SEED + int(sid[2:]) * 100 + k + (0 if sid.startswith("tr") else 50_000))
-            audio = to_np(model.generate(text=str(r.sentence), ref_audio=refp, ref_text=str(ref.sentence)))
+            kw = {}
+            if a.pace_match:
+                kw["duration"] = round(real_speech_seconds(src / "speakers" / sid / r.file), 2) + 0.3
+            audio = to_np(model.generate(text=str(r.sentence), ref_audio=refp, ref_text=str(ref.sentence), **kw))
             dur_clone = len(audio) / 24000
             ratio = dur_clone / float(r.dur)
             flag = "OK" if RATIO_LO <= ratio <= RATIO_HI else "LENGTH_ODD"
-            to_mp3_32k(audio, src / "clones_mp3" / f"{cid}.mp3")
+            to_mp3_32k(audio, src / sub / f"{cid}.mp3")
             w.writerow({"clone_id": cid, "speaker": sid, "split": r.split, "gender": r.gender, "real_file": r.file,
                         "ref_file": ref.file, "sentence": r.sentence, "dur_real": r.dur, "dur_clone": round(dur_clone, 2),
                         "ratio": round(ratio, 3), "flag": flag})
