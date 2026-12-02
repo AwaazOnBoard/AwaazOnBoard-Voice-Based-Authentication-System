@@ -174,10 +174,10 @@ class Ckpt:
     def _to_drive(self, local: Path, name: str):
         import shutil
         size = local.stat().st_size
-        free = shutil.disk_usage("/content/drive/MyDrive").free
+        free = shutil.disk_usage(DRIVE).free
         if free < size * 1.1 + 1e9:
             self.purge_status = purge_trashed([self.last_name, self.best_name])
-            free = shutil.disk_usage("/content/drive/MyDrive").free
+            free = shutil.disk_usage(DRIVE).free
         if free < size * 1.1 + 1e9:
             msg = (f"!!! DRIVE FULL: {free / 1e9:.1f} GB free, need {size / 1e9:.1f} GB. {name} saved LOCALLY ONLY "
                    f"(lost on disconnect). Empty Drive Trash / free space, or delete raw/lums_urdu.tar. !!!")

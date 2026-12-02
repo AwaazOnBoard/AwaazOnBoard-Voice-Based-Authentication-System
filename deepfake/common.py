@@ -27,7 +27,7 @@ def load_config() -> dict:
 
 
 CFG = load_config()
-DRIVE = Path(CFG["paths"]["drive_root"])
+DRIVE = Path(os.environ.get("AWAAZ_DRIVE") or CFG["paths"]["drive_root"])   # AWAAZ_DRIVE: local mirror when the mounted Drive is full
 LOCAL = Path(CFG["paths"]["local_root"])
 
 
