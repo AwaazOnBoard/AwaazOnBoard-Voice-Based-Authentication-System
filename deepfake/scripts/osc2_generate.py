@@ -58,6 +58,16 @@ def ref_wav16k(src: Path, dst: Path):
     return str(dst)
 
 
+def _h(cid: str, salt: str) -> int:
+    import hashlib
+    return int(hashlib.sha256(f"{SEED}|{salt}|{cid}".encode()).hexdigest()[:8], 16)
+
+
+def pm_pair(cid: str) -> bool:
+    """Deterministic 50 %: pairs whose training clone is the PACE-MATCHED version (generated and used by build_osc2 --mix)."""
+    return _h(cid, "pm") % 2 == 1
+
+
 def real_speech_seconds(mp3: Path) -> float:
     """Length of the real clip after the same edge-silence trim used in the build (keeps internal pauses)."""
     import numpy as np
@@ -91,6 +101,8 @@ def main() -> None:
             ref = refs.iloc[k % len(refs)]
             jobs.append((k, sid, r, ref))
     jobs.sort(key=lambda j: (j[0], j[1]))                           # round-robin: k first, then speaker
+    if a.pace_match:
+        jobs = [j for j in jobs if pm_pair(f"{j[1]}_{j[0]:02d}")]          # only the pairs that will use the pace-matched clone
     todo = [j for j in jobs if f"{j[1]}_{j[0]:02d}" not in done]
     print(f"{len(jobs)} clones planned, {len(done)} already done, {len(todo)} to go", flush=True)
     if a.limit:

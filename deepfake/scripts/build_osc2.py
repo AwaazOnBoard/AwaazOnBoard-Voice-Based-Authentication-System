@@ -38,15 +38,47 @@ MODES = {
 }
 
 
+def _room_tone(real, sr, seconds=0.4):
+    """The quietest contiguous stretch of the real clip (its own mic/room hum, air, noise floor)."""
+    import numpy as np
+    n = int(0.020 * sr)
+    k = len(real) // n
+    if k < 5:
+        return None
+    rms = np.sqrt((real[: k * n].reshape(k, n) ** 2).mean(axis=1))
+    w = max(3, min(int(seconds / 0.020), k // 2))
+    cs = np.convolve(rms ** 2, np.ones(w), mode="valid")
+    i = int(cs.argmin())
+    seg = real[i * n:(i + w) * n].astype("float32")
+    return seg - seg.mean()
+
+
+def _add_room_tone(clone, sr_c, real, sr_r):
+    """Mix the real clip's own room tone under the (clean) clone, level preserved.
+    Tiles forward/backward/forward... (a reversed copy starts where the forward one ended, so there is no click)."""
+    import numpy as np
+    seg = _room_tone(real, sr_r)
+    if seg is None or len(seg) < 100:
+        return clone
+    if sr_r != sr_c:
+        seg = BE._resample(seg, sr_r, sr_c)
+    reps = len(clone) // len(seg) + 1
+    noise = np.concatenate([seg if k % 2 == 0 else seg[::-1] for k in range(reps)])[: len(clone)]
+    return (clone + noise).astype("float32")
+
+
 def _work(job):
     import numpy as np
     import soundfile as sf
-    rel, src, split, conds = job
+    rel, src, split, conds, noise_src = job
     stem = rel.rsplit(".", 1)[0]
     paths = {c: OUT / split / c / (stem + ".wav") for c in conds}
     try:
         if not all(p.exists() for p in paths.values()):
             x, sr = BO._read(src)
+            if noise_src:
+                r, sr_r = BO._read(noise_src)
+                x = _add_room_tone(x, sr, r, sr_r)
             x = BE._bandlimit(BE._resample(BE._bandlimit(x, sr), sr, SR), SR)
             x = BE._norm(BE._trim(x))
             if len(x) < MIN_SECONDS * SR:
@@ -66,21 +98,36 @@ def _work(job):
         return {"relpath": rel, "dropped": f"error:{type(e).__name__}:{str(e)[:120]}"}
 
 
-def records_trainval(src: Path):
+def records_trainval(src: Path, mix: bool = False):
+    """mix=True (D11-B, after the 2026-12-01 listening test): (a) pairs selected by pm_pair() use the PACE-MATCHED clone when it exists
+    and is OK (else the normal one); (b) a deterministic 50 % of clones get the paired real clip's room tone mixed in (clones are
+    studio-clean, Common Voice reals are not: noise floor would be a free label). Reals are never touched."""
     import pandas as pd
+    from deepfake.scripts.osc2_generate import _h, pm_pair
     cm = pd.read_csv(src / "clones_manifest.csv")
     odd = cm[cm.flag != "OK"]
     cm = cm[cm.flag == "OK"]
+    pm = {}
+    if mix and (src / "clones_pm_manifest.csv").exists():
+        p = pd.read_csv(src / "clones_pm_manifest.csv")
+        pm = set(p[p.flag == "OK"].clone_id)
     recs = []
     for r in cm.itertuples():
         f, rr = src / "clones_mp3" / f"{r.clone_id}.mp3", src / "speakers" / r.speaker / r.real_file
+        attack = "omnivoice"
+        if mix and r.clone_id in pm and pm_pair(r.clone_id):
+            f, attack = src / "clones_pm_mp3" / f"{r.clone_id}.mp3", "omnivoice_pm"
         if not f.exists() or not rr.exists():
             sys.exit(f"missing audio for {r.clone_id}")
+        noisy = mix and _h(r.clone_id, "room") % 2 == 0
+        if noisy:
+            attack += "_rt"
         split = "trainosc" if r.split == "train" else "devosc"
-        recs.append(dict(relpath=f"fake/{r.speaker}/{r.clone_id}.mp3", label="spoof", attack="omnivoice", speaker=r.speaker,
-                         split=split, src=str(f), gender=r.gender, sentence=r.sentence, pair=r.clone_id))
+        recs.append(dict(relpath=f"fake/{r.speaker}/{r.clone_id}.mp3", label="spoof", attack=attack, speaker=r.speaker,
+                         split=split, src=str(f), gender=r.gender, sentence=r.sentence, pair=r.clone_id,
+                         noise_src=str(rr) if noisy else ""))
         recs.append(dict(relpath=f"real/{r.speaker}/{r.real_file}", label="bonafide", attack="bonafide", speaker=r.speaker,
-                         split=split, src=str(rr), gender=r.gender, sentence=r.sentence, pair=r.clone_id))
+                         split=split, src=str(rr), gender=r.gender, sentence=r.sentence, pair=r.clone_id, noise_src=""))
     return pd.DataFrame(recs), odd
 
 
@@ -110,13 +157,16 @@ def main() -> None:
     ap.add_argument("mode", choices=list(MODES))
     ap.add_argument("--src", default=None, help="default: Drive osc2_src (trainval) or osc_src (xeval)")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--mix", action="store_true", help="trainval only: pace-matched clones for half the pairs + room tone on half the clones (see records_trainval)")
     a = ap.parse_args()
     cfg = MODES[a.mode]
     ensure_dirs()
     if is_done(cfg["marker"]) and not a.force:
         sys.exit(f"{a.mode} sets already built (marker {cfg['marker']}). A changed set needs a NEW name (Golden rule 5).")
     src = Path(a.src or DRIVE / ("osc2_src" if a.mode == "trainval" else "osc_src"))
-    df, odd = (records_trainval if a.mode == "trainval" else records_xeval)(src)
+    df, odd = records_trainval(src, a.mix) if a.mode == "trainval" else records_xeval(src)
+    if "noise_src" not in df.columns:
+        df["noise_src"] = ""
     print(f"{a.mode}: {len(df)} files; {len(odd)} clones excluded as LENGTH_ODD (their real clips too)")
 
     summary, dropped_all = [], []
@@ -124,7 +174,7 @@ def main() -> None:
         d = df[df.split == split].sort_values("relpath")
         print(f"\n=== {split}: {len(d)} files ({d.speaker.nunique()} speakers) -> {conds} ===", flush=True)
         with mp.Pool(max(1, os.cpu_count() or 2)) as pool:
-            res = list(pool.imap(_work, [(r.relpath, r.src, split, conds) for r in d.itertuples()], chunksize=4))
+            res = list(pool.imap(_work, [(r.relpath, r.src, split, conds, r.noise_src or None) for r in d.itertuples()], chunksize=4))
         ok = {r["relpath"]: r["ok"] for r in res if "ok" in r}
         drop = [(r["relpath"], r["dropped"]) for r in res if "dropped" in r]
         if any(x[1].startswith("error") for x in drop):
