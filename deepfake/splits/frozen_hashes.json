@@ -11,5 +11,8 @@
   "proc_evalosc_e3.csv": "63e4685b951f26d689934df41e15aeae2fb08320090752aad28ee151bad710d6",
   "proc_calosc_e1.csv": "2c3880c5dbd2b59eb74e08cb5393dd492b176cbf075579f15dd6e3c5fa3ab6d5",
   "proc_calosc_e2.csv": "3dafa0f4a72f1f12c1d72230a199b4f71423033593a16ba6553872a3e2077c26",
-  "proc_calosc_e3.csv": "7e7324bda88e74a4f19a32a2ba50b633cc9acfad0122cb480f4a9b5ccb06c9d5"
+  "proc_calosc_e3.csv": "7e7324bda88e74a4f19a32a2ba50b633cc9acfad0122cb480f4a9b5ccb06c9d5",
+  "proc_trainosc_e1.csv": "f45c88f7ac2801c139ca25ab920bba56751be292caecbe126f53791194ed4a26",
+  "proc_devosc_e1.csv": "fb2bf4f6b3c7d6ee9e43dc09c85bba89e4f751b3d182aad568e4f8d8ad0c5547",
+  "proc_devosc_e2.csv": "5c4e60184605a5fef3713759651d46e366277c67f1cbfa6e10614291fa2e3757"
 }
