@@ -163,7 +163,7 @@
         "devosc:e2"
       ],
       "select_metric": "mean EER of dev:e1, dev:e2, devosc:e1, devosc:e2 (primary window); lower is better",
-      "max_epochs": 8
+      "max_epochs": 6
     }
   }
 }
