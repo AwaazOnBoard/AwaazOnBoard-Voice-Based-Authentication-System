@@ -1,0 +1,255 @@
+\chapter{Deepfake Defence}
+\label{chap:deepfake}
+
+The verification pipeline described so far checks three things: that exactly one person is speaking, that the person can answer a random digit challenge, and that the voice matches the enrolled voiceprint. None of these checks asks whether the voice is a real human voice at all. Modern voice-cloning software can copy a person's voice from a few seconds of audio and make it say any text, including a fresh set of digits. A clone of an enrolled customer could therefore pass the gatekeeper, the liveness check and the voice match. This chapter describes the work done in the final phase to detect such fake (``deepfake'') speech in Urdu and on telephone audio. It covers the threat, the detector, the data, the evaluation rules, two training rounds and their results, and the limits of what was achieved.
+
+\section{Threat and Planned Position in the Pipeline}
+
+The attacker in this chapter has a short recording of an enrolled customer (from a voice note or a phone call) and a voice-cloning tool. When the system shows the three digits, the attacker types them into the tool and plays the cloned answer into the call. The answer contains the right digits, comes from a single ``speaker'' and sounds like the customer, so the existing stages accept it.
+
+A separate detector is needed that judges whether a recording is \textit{bona fide} (real human speech) or \textit{spoofed} (synthetic). The detector is designed to sit directly after the gatekeeper, as shown in Figure~\ref{fig:spoof_pipeline}. It must come after the gatekeeper because, as found during testing, the detector scores silence and plain noise as ``real''. The gatekeeper's no-speech check must therefore run first. The detector has been trained and evaluated as a research module. It is not yet connected to the live service (Section~\ref{sec:df_integration}).
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=7mm,
+  stage/.style={box, text width=24mm, minimum height=12mm},
+  newst/.style={box, fill=warnfill, dashed, text width=24mm, minimum height=12mm}]
+\node[stage] (g) {Gatekeeper\\(one speaker)};
+\node[newst, right=of g] (d) {Deepfake\\detector\\(planned)};
+\node[stage, right=of d] (l) {Liveness\\(digit challenge)};
+\node[stage, right=of l] (e) {Voice match\\(ECAPA-TDNN)};
+\node[font=\small, left=5mm of g] (in) {Call audio};
+\node[font=\small, right=5mm of e] (out) {Decision};
+\draw[arr] (in) -- (g); \draw[arr] (g) -- (d); \draw[arr] (d) -- (l); \draw[arr] (l) -- (e); \draw[arr] (e) -- (out);
+\end{tikzpicture}}
+\caption{Planned position of the deepfake detector in the verification pipeline (dashed: designed and evaluated, not yet deployed).}
+\label{fig:spoof_pipeline}
+\end{figure}
+
+\section{Related Work}
+
+Spoofing countermeasures are usually developed and compared on the ASVspoof challenge data~\cite{wang2020asvspoof2019}, which contains English speech and fakes from many text-to-speech (TTS) and voice-conversion systems. Graph-attention models such as AASIST~\cite{jung2022aasist} work directly on the raw waveform and are strong on that data. Recent detectors gain much better generalisation by starting from large self-supervised speech models. XLS-R~\cite{babu2022xlsr} is one such model, a wav2vec~2.0 network pre-trained on about 436,000 hours of unlabelled speech in 128 languages. The XLSR-SLS detector~\cite{zhang2024xlsrsls} combines XLS-R with a classifier that weighs all 24 of its layers, and it reports strong results on unseen attack types.
+
+For Urdu, the only public resource is the LUMS Urdu deepfake dataset~\cite{munir2024urdu}, which contains real Urdu speech and fakes from two TTS systems (Tacotron and VITS). Its authors found that a light AASIST model was at chance level on it: equal error rates of 0.495 for VITS and 0.524 for Tacotron. Detecting Urdu deepfakes, particularly on telephone audio, is therefore an open problem, and it is the gap this chapter addresses.
+
+\section{Detector Model}
+
+\textbf{Choice of model.} XLSR-SLS was chosen for three reasons. Its multilingual front end has heard many languages close to Urdu. It had the best published generalisation of the open models considered. Smaller detectors had already failed on Urdu in the LUMS study. The released checkpoint (MIT licence) was used as the starting point.
+
+\textbf{Architecture.} The model has 340.8 million parameters. The XLS-R front end turns the raw 16~kHz waveform into 1,024-dimensional frame features, using a 7-layer convolutional encoder followed by 24 transformer blocks. The SLS classifier then gives each of the 24 layers a learned weight (a sigmoid gate), sums the weighted layers, and passes the result through batch normalisation, pooling and two fully connected layers to a two-class output (real or fake). Because the classifier flattens a fixed-size feature map, the input is always a fixed window of 64,600 samples (4.04 seconds). Shorter clips are repeated to fill it.
+
+\textbf{Re-implementation.} The original code depends on an old research stack (fairseq and PyTorch 1.12) that does not run alongside the project's libraries. The model was therefore re-implemented on top of the Hugging Face \ep{transformers} library, and the original weights were mapped into it. The re-implementation was checked against the officially published ONNX version of the same model: on 23 test windows, the largest difference in output log-probability was $3.7 \times 10^{-4}$, with identical decisions. Every later evaluation repeats this check automatically to catch library changes.
+
+\textbf{Score.} The detector's score is the log-odds of ``real'' against ``fake'', $\log p(\text{real}) - \log p(\text{fake})$. The plain probability of ``real'' saturates for confident clips and creates ties that distort the error rate. A clip is accepted as real when its score is above a threshold $\tau$. The threshold is always chosen on development data, never on test data.
+
+\section{Data}
+
+\subsection{LUMS Urdu Deepfake Dataset}
+
+The public release of the LUMS dataset (CC BY-NC 4.0, academic use) contains 6,794 files from 17 speakers: 3,398 real recordings, 1,698 VITS fakes and 1,698 Tacotron fakes. The data was split \textbf{by speaker}, never by clip, so that no test speaker's voice is ever seen in training: 8 speakers for training, 4 for development (threshold and model selection) and 5 for the final test. All of a speaker's real and fake files go to the same split.
+
+Two problems were found in the data and fixed before any model was trained:
+\begin{enumerate}
+    \item \textbf{A label leak through the sample rate.} Every Tacotron fake was stored at 20~kHz, while every VITS fake and almost every real file was at 16~kHz. A model could have learned to spot fakes simply from the file's bandwidth. Every file was therefore band-limited to 7~kHz, both before and after resampling to 16~kHz, so all files look the same above 7~kHz. Afterwards, the energy above 7.2~kHz was about $5 \times 10^{-10}$ in every group.
+    \item \textbf{Duplicates.} 198 files were exact copies of another file. One copy of each was kept, removing 99 files. No copy crossed between splits.
+\end{enumerate}
+After silence trimming and the removal of clips shorter than one second, the final sets contained 3,088 training files, 1,593 development files and 1,995 test files.
+
+\subsection{Test Conditions}
+
+Each test set was prepared once in three versions, with fixed random seeds, and stored:
+\begin{itemize}
+    \item \textbf{E1, clean:} after the preprocessing above.
+    \item \textbf{E2, telephone:} resampled to 8~kHz, filtered to 300--3,400~Hz and mixed with noise at 15~dB signal-to-noise ratio. This is the same recipe as the system's own telephony simulator.
+    \item \textbf{E3, telephone plus browser codec:} E2 followed by Opus compression at 16~kbit/s, as used by browser audio.
+\end{itemize}
+
+\subsection{Modern Voice Clones}
+
+The LUMS fakes come from two older TTS systems. To test against a modern cloning tool, a second test set was built from openly licensed audio. Real speech came from Mozilla Common Voice Urdu~\cite{ardila2020commonvoice} (CC0 licence). Clones were made locally with OmniVoice~\cite{omnivoice}, an open zero-shot voice-cloning model (Apache-2.0 licence). For each speaker, three clips were used only as the cloning reference, and each clone says exactly the same sentence as one of the speaker's real clips, so the text itself gives nothing away. The clones were also compressed to MP3 in the same format as Common Voice, so that file format gives nothing away either. Every speaker was first checked with a speaker-embedding model, to make sure that one Common Voice identity really was one person.
+
+The resulting test set (EVAL-OSC) has 18 speakers, 206 real clips and 206 clones, each in the E1, E2 and E3 versions. Seven further speakers (81 real, 81 clones) form a separate calibration set. Before any model was scored, a simple ``cheap-feature'' check was run on the calibration set: a logistic regression on eleven simple signal features (loudness, high-frequency energy, duration and similar), tested on unseen speakers. It separated real from cloned clips with an AUC of 0.72 on clean audio but only 0.58 to 0.59 on telephone audio. This shows a mild recording difference between the two sources on clean audio, which disappears on the telephone channel. The telephone results are therefore the more trustworthy measure of real clone detection.
+
+\section{Evaluation Rules}
+
+Detector results are easy to inflate by accident, for example by tuning a model until it scores well on the test set. The following rules were fixed in writing before any model was scored and were followed throughout:
+\begin{enumerate}
+    \item Each test set was frozen before first use. A SHA-256 hash of its file list was recorded, and every script refuses to run on a changed set.
+    \item Test data is never used for training, threshold choice, early stopping or model selection. These use the development speakers only.
+    \item Each trained model is scored on each test set \textbf{exactly once}, and every scoring run is logged.
+    \item The same scoring window and the same script are used for every model.
+\end{enumerate}
+Results are reported as the \textbf{equal error rate (EER)}, where wrongly rejected real speech equals wrongly accepted fakes (lower is better, and 50\% is chance), and as the \textbf{area under the ROC curve (AUC)}, where 1.0 is perfect and 0.5 is chance. Error rates at the development threshold are also given where they matter.
+
+\section{First Model: Fine-Tuning on LUMS (ft1)}
+
+\subsection{Training Recipe}
+
+Table~\ref{tab:ft1_recipe} summarises how the first model, ft1, was trained. The most important choice is the \textbf{label-blind channel augmentation}. Real and fake clips receive exactly the same random telephone filtering, noise and codec effects, with the same probability. Without this, the model could learn that ``sounds like a phone'' means ``fake''.
+
+\begin{table}[H]
+\centering
+\caption{Training Recipe of the Detector}
+\label{tab:ft1_recipe}
+\begin{tabular}{|L{4.0cm}|L{9.8cm}|}
+\hline
+\textbf{Setting} & \textbf{Value} \\ \hline
+Starting point & Released XLSR-SLS checkpoint \\ \hline
+Trainable parts & 24 transformer blocks, feature projection and classifier. The convolutional encoder is frozen. \\ \hline
+Optimiser & AdamW; learning rate $3 \times 10^{-6}$ (backbone) and $3 \times 10^{-5}$ (classifier); weight decay $10^{-4}$; 100 warm-up steps \\ \hline
+Batch & 8 clips, gradient accumulation 2 (effective 16); mixed precision; gradient clipping 1.0 \\ \hline
+Loss & Cross-entropy weighted by inverse class frequency \\ \hline
+Augmentation (both classes alike) & Noise (p = 0.3, 15--40 dB SNR), impulses (0.1), telephone channel (0.5; 8~kHz, varied band edges, 10--30 dB SNR), Opus codec (0.3; 12--32 kbit/s), random level \\ \hline
+Model selection & Lowest mean development EER over clean and telephone audio; at most 10 epochs, patience 3 \\ \hline
+Hardware & One NVIDIA T4 GPU (free Google Colab); resumable checkpoints every 15--30 minutes \\ \hline
+\end{tabular}
+\end{table}
+
+Training ran for 10 epochs (about 9 clips per second, 9.1~GB of GPU memory). The best development result came at epoch 7, with a development EER of 9.86\% on clean audio and 17.14\% on telephone audio.
+
+\subsection{Results on LUMS Fakes}
+
+Table~\ref{tab:ft1_lums} compares the released model, without any training on Urdu, with ft1 on the five unseen LUMS test speakers.
+
+\begin{table}[H]
+\centering
+\caption{EER on the LUMS Test Speakers (EVAL-LUMS, one scoring pass per model)}
+\label{tab:ft1_lums}
+\begin{tabular}{|L{4.6cm}|L{2.8cm}|L{2.8cm}|L{2.8cm}|}
+\hline
+\textbf{Model} & \textbf{E1 clean} & \textbf{E2 telephone} & \textbf{E3 tel. + Opus} \\ \hline
+Released model (no training) & 10.88\% (AUC 0.955) & 26.02\% (AUC 0.822) & 32.98\% (AUC 0.746) \\ \hline
+\textbf{ft1 (ours)} & \textbf{3.21\%} (AUC 0.995) & \textbf{10.68\%} (AUC 0.960) & \textbf{12.98\%} (AUC 0.948) \\ \hline
+ft1, VITS fakes only & 4.60\% & 14.60\% & 17.20\% \\ \hline
+ft1, Tacotron fakes only & 0.80\% & 4.07\% & 5.68\% \\ \hline
+\end{tabular}
+\end{table}
+
+Fine-tuning cut the error by 70\% on clean audio, 59\% on telephone audio and 61\% with the browser codec. The released model mostly failed because the telephone channel made real Urdu speech look fake. The label-blind augmentation fixed most of this. VITS is the harder of the two attacks. One fixed threshold does not suit every channel, because real-speech scores drop as the audio gets worse: at the development threshold, ft1 wrongly rejected 0.1\% of real clips on clean audio but 23.0\% with the codec. A deployed threshold must therefore be calibrated on recordings from the real call channel.
+
+\section{Negative Result: Modern Clones}
+\label{sec:df_negative}
+
+Table~\ref{tab:ft1_osc} shows what happened when the released model and ft1 were scored once on the modern-clone test set.
+
+\begin{table}[H]
+\centering
+\caption{EER on Modern OmniVoice Clones (EVAL-OSC, one scoring pass per model)}
+\label{tab:ft1_osc}
+\begin{tabular}{|L{4.6cm}|L{2.8cm}|L{2.8cm}|L{2.8cm}|}
+\hline
+\textbf{Model} & \textbf{E1 clean} & \textbf{E2 telephone} & \textbf{E3 tel. + Opus} \\ \hline
+Released model (no training) & 30.10\% (AUC 0.744) & 45.63\% (AUC 0.589) & 41.75\% (AUC 0.612) \\ \hline
+ft1 & 27.18\% (AUC 0.782) & 45.15\% (AUC 0.591) & 43.69\% (AUC 0.595) \\ \hline
+\end{tabular}
+\end{table}
+
+ft1 does \textbf{not} carry over to a modern cloning tool. On clean audio it separates clones only weakly, and only a little better than the cheap-feature check (AUC 0.78 against 0.72). On telephone audio it is close to guessing (EER 45\%, AUC 0.59). No threshold can rescue a model at this level: at the development threshold it either lets two thirds of clean clones through, or rejects more than half of real callers on telephone audio. The model had learned the two older LUMS generators rather than general signs of synthetic speech. This was reported as a finding rather than hidden, and it led to the second model.
+
+\section{Second Model: Training with Modern Clones (ft2)}
+
+\subsection{Design and Pre-declared Rules}
+
+The second model, ft2, uses the same recipe as ft1 (Table~\ref{tab:ft1_recipe}) with more training data. It starts again from the released checkpoint rather than from ft1, so that ft1 remains a clean comparison. Training uses the LUMS training speakers plus 150 \textbf{new} Common Voice speakers, with 30 more for development. None of them overlap with the test speakers or their sentences. Each new speaker contributes up to 12 real clips and 12 OmniVoice clones of the same sentences. Real Common Voice clips are part of training, so the model cannot learn that ``Common Voice style'' means fake. Model selection uses the mean development EER over four sets: LUMS clean and telephone, and new-speaker clean and telephone.
+
+Before any ft2 result existed, three rules were written down to judge it:
+\begin{itemize}
+    \item \textbf{R1 (no forgetting):} on LUMS fakes, ft2's EER may be at most 3 points worse than ft1's in each condition.
+    \item \textbf{R2 (clone detection):} on the modern-clone test set, ft2 must reach an EER of at most 30\% and an AUC of at least 0.75 on telephone audio (E2 and E3).
+    \item \textbf{R3 (unseen generator):} a test with clones from a different cloning tool is reported, whatever the result.
+\end{itemize}
+
+\subsection{Data Problems Found by Listening}
+
+Before training, a team member listened to samples of the generated clones, and this revealed two shortcuts that the model could have exploited:
+\begin{enumerate}
+    \item \textbf{Pace.} The clones spoke faster than the real speakers, with almost no pauses (the median clone was 25\% shorter than its real clip). For half of the pairs, the clone was regenerated with OmniVoice's target-duration setting, set to the real clip's speaking time.
+    \item \textbf{Background noise.} The clones were perfectly clean, while the real Common Voice clips contain hum, breath and room noise, so a noise floor alone would have revealed the label. For half of the clones, the quietest 0.4 seconds of the paired real clip (its own room tone) was mixed under the clone at its original level. Real clips were never altered.
+\end{enumerate}
+Both halves were chosen by a fixed hash, so the build can be repeated exactly. Clean clones were kept for the other half, because a real attacker's clones would be clean. After these fixes, the duration gap between real and cloned training clips fell from 25\% to 9\%, and the high-frequency energy ratio fell from 2--3.7 times to 1.6 times.
+
+The final training addition contained 3,412 Common Voice files (1,706 real and 1,706 clones from 150 speakers), and the development addition 674 files from 30 speakers. Male speakers dominate this data, so no results are claimed per gender.
+
+\subsection{Training}
+
+Because of the project schedule, ft2 was limited to 6 epochs (about 1 hour 25 minutes on a T4). The best development result came at the last epoch: 8.85\% and 17.51\% EER on LUMS clean and telephone audio, unchanged from ft1, and 7.72\% and 18.10\% on the new speakers. The model was still improving, so it is slightly under-trained. The development clones went through the same pace and noise treatment as the training clones, so these development figures are optimistic. The frozen test clones were left untreated (clean and at normal pace), which makes the test the honest measure.
+
+\subsection{Results}
+
+ft2 was scored once on both test sets. Table~\ref{tab:ft2} gives the results next to ft1, and Figure~\ref{fig:df_results} summarises all three models.
+
+\begin{table}[H]
+\centering
+\caption{ft2 Results Compared with ft1 (one scoring pass)}
+\label{tab:ft2}
+\begin{tabular}{|L{3.4cm}|L{1.6cm}|L{2.7cm}|L{2.4cm}|L{2.9cm}|}
+\hline
+\textbf{Test set} & \textbf{ft1 EER} & \textbf{ft2 EER (AUC)} & \textbf{Rule} & \textbf{Verdict} \\ \hline
+LUMS, E1 clean & 3.21\% & 10.03\% (0.975) & R1: $\leq$ 6.21\% & Fail \\ \hline
+LUMS, E2 telephone & 10.68\% & 11.58\% (0.957) & R1: $\leq$ 13.68\% & Pass \\ \hline
+LUMS, E3 tel. + Opus & 12.98\% & 10.98\% (0.960) & R1: $\leq$ 15.98\% & Pass (better) \\ \hline
+Clones, E1 clean & 27.18\% & 4.37\% (0.989) & -- & -- \\ \hline
+Clones, E2 telephone & 45.15\% & 19.42\% (0.905) & R2: $\leq$ 30\%, AUC $\geq$ 0.75 & Pass \\ \hline
+Clones, E3 tel. + Opus & 43.69\% & 17.96\% (0.908) & R2: $\leq$ 30\%, AUC $\geq$ 0.75 & Pass \\ \hline
+Unseen generator & -- & not run & R3 & Not done \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}
+\definecolor{cA}{HTML}{257DE0}\definecolor{cB}{HTML}{F47230}\definecolor{cC}{HTML}{00B894}
+\pgfplotsset{
+  dfbar/.style={ybar=1.5pt, bar width=7pt, width=7.6cm, height=6.0cm, ymin=0, ymax=50,
+    symbolic x coords={E1,E2,E3}, xtick=data, enlarge x limits=0.25,
+    ylabel={EER (\%)}, ylabel style={font=\small}, tick label style={font=\small},
+    ymajorgrids, grid style={black!12}, axis line style={black!40},
+    title style={font=\small\bfseries}, every axis plot/.append style={draw=white, line width=0.6pt},
+    area legend},
+}
+\begin{axis}[dfbar, title={LUMS fakes (EVAL-LUMS)}, name=a1,
+  legend style={at={(1.04,-0.2)}, anchor=north, legend columns=3, font=\small, draw=none, /tikz/every even column/.append style={column sep=8pt}}]
+\addplot[fill=cA] coordinates {(E1,10.88) (E2,26.02) (E3,32.98)};
+\addplot[fill=cB] coordinates {(E1,3.21) (E2,10.68) (E3,12.98)};
+\addplot[fill=cC] coordinates {(E1,10.03) (E2,11.58) (E3,10.98)};
+\legend{Released model, ft1, ft2}
+\end{axis}
+\begin{axis}[dfbar, title={Modern clones (EVAL-OSC)}, at={(a1.east)}, anchor=west, xshift=1.2cm, ylabel={}]
+\addplot[fill=cA] coordinates {(E1,30.10) (E2,45.63) (E3,41.75)};
+\addplot[fill=cB] coordinates {(E1,27.18) (E2,45.15) (E3,43.69)};
+\addplot[fill=cC] coordinates {(E1,4.37) (E2,19.42) (E3,17.96)};
+\end{axis}
+\end{tikzpicture}
+\caption{Detector EER (lower is better) for the three models. E1 = clean, E2 = telephone, E3 = telephone plus Opus codec; chance level is 50\%. Exact values are in Tables~\ref{tab:ft1_lums}--\ref{tab:ft2}.}
+\label{fig:df_results}
+\end{figure}
+
+\textbf{Reading the results.}
+\begin{itemize}
+    \item \textbf{R2 passes clearly.} On modern clones over telephone audio, the error fell from 45\% to about 19\%, and the AUC rose from 0.59 to 0.91. This is far above the cheap-feature check on the same kind of audio (0.58--0.59), so ft2 is not just reading recording differences between the two sources.
+    \item \textbf{R1 fails on clean audio only.} On the LUMS fakes, ft2 is as good as or better than ft1 on telephone audio (E2, E3), which is the system's real use case. On clean audio, however, its error rose from 3.2\% to 10.0\%. The whole loss is on VITS fakes (13.6\% EER), while Tacotron fakes are still caught almost perfectly (0.6\%).
+    \item \textbf{R3 was not done.} Clones from a second, unseen cloning tool (an Urdu fine-tune of XTTS) were prepared but could not be generated, because the free GPU quota ran out. ft2 can therefore be claimed to detect OmniVoice-type clones from new speakers, but not to generalise to every cloning tool.
+\end{itemize}
+In short, training with modern clones fixed the main failure of ft1, at the cost of some accuracy on clean VITS fakes. Which model, or which combination of the two, to deploy is still open.
+
+\section{Limitations and Threats to Validity}
+
+\begin{itemize}
+    \item \textbf{Simulated telephone channel.} E2 and E3 are simulated, and similar to the training augmentation. Real mobile codecs (GSM, AMR) and packet loss were not tested, and real-call error is expected to be at least as high as E2.
+    \item \textbf{One cloning tool.} All modern clones in training and testing come from OmniVoice. Other tools are untested, because the unseen-generator test (R3) was not run.
+    \item \textbf{Few test speakers.} 5 LUMS and 18 Common Voice test speakers give wide confidence intervals, about $\pm$4--5 EER points for 206 clips per class.
+    \item \textbf{Different sources for real and fake.} Common Voice clips are short, noisy crowd recordings, while LUMS clips are long and studio-clean. Shortcuts remain possible even after the fixes: for example, the noise under the speech itself is not reproduced in the clones.
+    \item \textbf{Threshold.} A single threshold does not fit every channel. At the development threshold, ft2 wrongly rejects 24\% of real Common Voice clips on telephone audio, so the deployed threshold must be calibrated on in-domain recordings.
+    \item \textbf{Size and speed.} At 340.8 million parameters (about 0.7~GB at half precision), the detector's processing time on the CPU-only deployment has not yet been measured.
+    \item \textbf{Schedule.} ft2 trained for only 6 epochs and was still improving.
+\end{itemize}
+
+\section{Ethics and Licences}
+
+The real voices come from Common Voice, whose contributors released their recordings under CC0 for open use. Speaker IDs are anonymous, and no attempt was made to identify anyone. A CC0 licence is not the same as consent to be cloned, so the clones were used only for defensive testing of the detector. They were kept in private project storage, are never published, and will be deleted after the project. A commercial cloning service (ElevenLabs) was deliberately not used for these voices, because its policy requires the consent of the person being cloned. OmniVoice's model card forbids unauthorised cloning and impersonation, and this use is defensive research only. Licences: LUMS dataset CC BY-NC 4.0, Common Voice CC0, OmniVoice Apache-2.0, XLSR-SLS MIT.
+
+\section{Integration Status}
+\label{sec:df_integration}
+
+The detector is not yet part of the live AwaazOnboard service. It was trained and evaluated in a separate pipeline (Google Colab and Google Drive), with resumable training, hash-checked test sets and a full run log. Three things are needed before integration: measuring its processing time on the CPU deployment, calibrating its threshold on real recordings from the call channel, and deciding between ft1 and ft2. The planned first step is a \textbf{monitor mode}. The detector runs after the gatekeeper, and its score is shown in the forensic logs without blocking anyone. Once the threshold is calibrated, it becomes a blocking stage, as in Figure~\ref{fig:spoof_pipeline}.

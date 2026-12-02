@@ -43,7 +43,7 @@ bank-backend/bank_main.py     FinSecure API (port 8001): login proxy, Whisper AS
 frontend/               Awaaz enterprise console (port 3000); /api/* is rewritten to the backend
 bank-frontend/          FinSecure portal (port 3001); a single 1700-line page.tsx that calls :8000 and :8001 directly
 deepfake/               anti-spoofing (XLSR-SLS) pipeline run on Colab: config.json, scripts/, model/ (HF port), colab/AwaazDeepfake.ipynb
-report/                 FYP-II final report, LaTeX on the FAST Development template (no deepfake content yet)
+report/                 FYP-II final report, LaTeX on the FAST Development template (Chapter 5 = deepfake defence)
 LLM_HANDOFF/            older (2026-10-05) hand-off notes, superseded by docs/
 docker-compose.yml, start.bat, .env.example
 ```

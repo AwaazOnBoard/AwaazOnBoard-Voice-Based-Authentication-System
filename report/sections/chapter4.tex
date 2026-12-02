@@ -147,7 +147,7 @@ Table~\ref{tab:apis} lists the third-party libraries, models and frameworks used
 FastAPI 0.109.0 with Uvicorn 0.27.0 & Asynchronous Python web framework and server & REST APIs of both backends, form and file uploads, Swagger documentation & \ep{fastapi.\allowbreak{}FastAPI}, \ep{UploadFile}, \ep{Form} \\ \hline
 pyannote.audio 3.1.1 & Neural speaker diarization toolkit & Gatekeeper: counts speakers to reject silence and multiple voices & \ep{Pipeline.\allowbreak{}from\_\allowbreak{}pretrained} (\ep{speaker-\allowbreak{}diarization-\allowbreak{}3.1}) \\ \hline
 OpenAI Whisper (20250625), ``small'' model & Multilingual speech recognition model & Transcribing Urdu digit answers and voice banking commands & \ep{whisper.\allowbreak{}load\_\allowbreak{}model}, \ep{transcribe}, \ep{decode} \\ \hline
-SpeechBrain 0.5.16 & PyTorch speech toolkit & ECAPA-TDNN architecture, with the project's fine-tuned Urdu weights loaded into it & \ep{SpeakerRecognition.\allowbreak{}from\_\allowbreak{}hparams} (\ep{spkrec-\allowbreak{}ecapa-\allowbreak{}voxceleb}), \ep{encode\_\allowbreak{}batch} \\ \hline
+SpeechBrain 0.5.16 & PyTorch speech toolkit & ECAPA-TDNN architecture, with the project's fine-tuned Urdu weights loaded into it & \ep{Speaker\allowbreak{}Recognition.\allowbreak{}from\_\allowbreak{}hparams} (\ep{spkrec-\allowbreak{}ecapa-\allowbreak{}voxceleb}), \ep{encode\_\allowbreak{}batch} \\ \hline
 PyTorch / torchaudio 2.1.0 (CPU) & Deep learning and audio processing library & Model execution, resampling, telephone band-pass filters & \ep{torchaudio.\allowbreak{}functional.\allowbreak{}resample}, \ep{highpass\_\allowbreak{}biquad}, \ep{lowpass\_\allowbreak{}biquad} \\ \hline
 Hugging Face Hub 0.22.2 & Model hosting client & Downloading pyannote and SpeechBrain models at image build time & \ep{from\_\allowbreak{}pretrained} with access token \\ \hline
 pydub 0.25.1 and FFmpeg & Audio file handling & Decoding WebM and WAV uploads, building spoken prompts & \ep{AudioSegment.\allowbreak{}from\_\allowbreak{}file}, \ep{export} \\ \hline
@@ -161,7 +161,7 @@ Docker Compose & Container orchestration & Offline five-service deployment & \ep
 
 \section{Testing Details}
 
-Testing was carried out at four levels. Unit tests checked the logic of individual functions directly against the project code. The speaker model was evaluated on held-out speakers. A component test ran the real Whisper model through the liveness stage. End-to-end system test cases define how the complete system is checked through its user interfaces.
+Testing was carried out at four levels. Unit tests checked the logic of individual functions directly against the project code. The speaker model was evaluated on held-out speakers. A component test ran the real Whisper model through the liveness stage. End-to-end system test cases define how the complete system is checked through its user interfaces. The deepfake detector has its own evaluation, reported in Chapter~\ref{chap:deepfake}.
 
 \subsection{Unit Testing}
 

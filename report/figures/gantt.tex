@@ -7,7 +7,7 @@
   tl/.style={font=\scriptsize, anchor=east, align=right},
   ms/.style={draw=black, fill=black, diamond, inner sep=1.6pt}]
 % ---------- tasks: {start month, end month, label, member} (0 = start of January 2026) ----------
-\def\rows{15}
+\def\rows{16}
 % month grid
 \foreach \m/\name in {0/Jan,1/Feb,2/Mar,3/Apr,4/May,5/Jun,6/Jul,7/Aug,8/Sep,9/Oct,10/Nov,11/Dec} {
   \draw[black!15] (\m,0.4) -- (\m,-\rows-0.4);
@@ -16,7 +16,7 @@
 \draw[black!15] (12,0.4) -- (12,-\rows-0.4);
 % summer break
 \fill[black!7] (5,0.4) rectangle (7,-\rows-0.4);
-\node[font=\scriptsize\itshape, text=black!55, rotate=90] at (6,-7.6) {summer break};
+\node[font=\scriptsize\itshape, text=black!55, rotate=90] at (6,-8.1) {summer break};
 % iteration bands
 \foreach \a/\b/\t in {0/1.5/It.\,1, 1.5/2.5/It.\,2, 2.5/5/It.\,3, 7/8.5/It.\,4, 8.5/9.5/It.\,5, 9.5/11.07/It.\,6} {
   \draw[draw=black!60, fill=greyfill] (\a,2.05) rectangle (\b,2.75);
@@ -40,7 +40,8 @@
   12/8.6/9.5/Console logs and settings pages/tb,
   13/9.0/9.3/FinSecure bank backend and portal/hb,
   14/9.1/9.4/Docker deployment/hb,
-  15/9.5/11.07/{Testing, evaluation and final report}/hb} {
+  15/10.7/11.07/{Deepfake detector (XLSR-SLS)}/hb,
+  16/9.5/11.07/{Testing, evaluation and final report}/hb} {
   \node[tl] at (-0.15,-\i) {\lab};
   \draw[\st] (\a,-\i+0.32) rectangle (\b,-\i-0.32);
 }
@@ -49,9 +50,9 @@
 \node[ms] at (4.27,0) {}; \node[font=\tiny, anchor=south] at (4.27,0.15) {FYP-I report};
 \node[ms] at (11.07,0) {}; \node[font=\tiny, anchor=south] at (11.07,0.15) {Final report};
 % legend
-\draw[hb] (0.2,-16.3) rectangle (0.7,-16.75); \node[font=\scriptsize, anchor=west] at (0.75,-16.52) {Haseeb Sultan};
-\draw[tb] (3.2,-16.3) rectangle (3.7,-16.75); \node[font=\scriptsize, anchor=west] at (3.75,-16.52) {Tooba};
-\node[ms] at (5.6,-16.52) {}; \node[font=\scriptsize, anchor=west] at (5.75,-16.52) {Milestone};
+\draw[hb] (0.2,-17.3) rectangle (0.7,-17.75); \node[font=\scriptsize, anchor=west] at (0.75,-17.52) {Haseeb Sultan};
+\draw[tb] (3.2,-17.3) rectangle (3.7,-17.75); \node[font=\scriptsize, anchor=west] at (3.75,-17.52) {Tooba};
+\node[ms] at (5.6,-17.52) {}; \node[font=\scriptsize, anchor=west] at (5.75,-17.52) {Milestone};
 \end{tikzpicture}}
 \caption{Gantt chart of the development work of the two Computer Science members across FYP-I and FYP-II.}
 \label{fig:gantt}
