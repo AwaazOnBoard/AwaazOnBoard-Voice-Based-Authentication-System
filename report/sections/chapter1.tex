@@ -1,0 +1,140 @@
+\chapter{Introduction}
+\label{sec:introduction}
+
+Most remote services still confirm a customer's identity with something the customer knows, such as a PIN, a password or the answer to a security question, or with something the customer holds, such as a phone that receives a one-time password (OTP). These checks are familiar, but they do not confirm who is actually speaking. A PIN can be guessed or shared, an OTP can be redirected through a SIM swap, and the answers to security questions often leak in data breaches. In Pakistan, where branchless banking, mobile wallets and call-centre services are growing quickly, these weaknesses make account takeover fraud a real and rising problem.
+
+Voice biometrics offers a different approach. Instead of asking what the caller knows, the system checks whether the caller's voice matches the voice the customer registered with. In text-independent speaker verification, the comparison does not depend on a fixed phrase, so the customer can say almost anything. This fits naturally into phone banking and Interactive Voice Response (IVR) systems, where the customer is already speaking.
+
+In practice, however, voice biometrics over the phone is difficult. Telephone networks reduce audio to a narrow band (roughly 300 to 3,400~Hz at an 8~kHz sampling rate~\cite{itu1988g711}), compress it with codecs and add line and background noise. A voice recorded cleanly at enrollment can therefore sound quite different on a later call. This gap between enrollment and verification conditions is called domain mismatch, and it causes genuine customers to be rejected. Most public speaker verification models also make it worse: they are trained mainly on wideband English speech and are not tuned to Urdu speakers on narrowband channels.
+
+Voice systems also face direct attacks. An attacker can replay a recording of the customer's voice. Someone can stand next to the customer and pressure them during the call (coercion), or take over the phone after the customer has logged in. A useful system must therefore check two things: that the voice belongs to the right person, and that a single, live person is answering in real time.
+
+This project, \textbf{AwaazOnboard}, addresses these problems. It is a voice-as-a-service identity platform built around Urdu speakers and telephone-quality audio. The first phase of the project (FYP-I) designed the architecture and built the core verification pipeline. This report covers the completed system. Its additions in the second phase include a full enterprise console for bank agents, customer enrollment and ownership rules, forensic logging, continuous re-verification, and \textbf{FinSecure}, a mock bank that consumes the service to offer Urdu voice banking. The whole system is packaged with Docker so that it can be run offline on any machine.
+
+\section{Existing Solutions}
+
+Several approaches are used today to authenticate customers over remote channels. They usually favour either convenience or security, and none of them fully meets the needs of Urdu-speaking phone banking customers.
+
+\textbf{Telephony OTP and PIN authentication.} The customer receives a one-time code by SMS or types a PIN on the keypad (DTMF). This is cheap and widely deployed, but it proves only that the caller has the phone or knows the code. It is vulnerable to SIM swapping, phone theft and social engineering, where the caller is tricked into reading the code aloud.
+
+\textbf{Text-dependent voice passwords.} Some early voice biometric products ask the customer to repeat a fixed passphrase, such as ``my voice is my password''. A fixed phrase makes the matching easier, but it is inflexible, and because the phrase never changes, a simple recording of the customer saying it can be replayed to get in.
+
+\textbf{Caller ID and knowledge-based authentication (KBA).} Call centres often trust the caller's number and then ask personal questions, such as a mother's maiden name or a recent transaction. Caller ID can be faked with VoIP software, and personal details are frequently available from leaked databases or social media.
+
+\textbf{General-purpose speaker verification models.} Open-source models such as ECAPA-TDNN~\cite{desplanques2020ecapa}, trained on large English celebrity datasets like VoxCeleb~\cite{nagrani2017voxceleb, chung2018voxceleb2}, give strong results on clean wideband speech. They are research models rather than complete products, though. They do not include enrollment management, liveness checks, audit trails or access control, and they are not tuned to Urdu speakers on 8~kHz telephone audio.
+
+Table~\ref{tab:system_comparison} summarises these approaches.
+
+\begin{table}[H]
+\centering
+\caption{Comparison of Existing Solutions}
+\label{tab:system_comparison}
+\begin{tabular}{|L{3.4cm}|L{5.2cm}|L{5.2cm}|}
+\hline
+\textbf{System Name} & \textbf{System Overview} & \textbf{System Limitations} \\ \hline
+Telephony OTP / PIN Authentication & The customer enters a time-limited code sent by SMS, or a fixed PIN on the keypad. & Proves possession of a phone, not identity. Open to SIM swapping, phone theft and social engineering. \\ \hline
+Text-Dependent Voice Passwords & The customer repeats the same enrolled phrase on every call. & Inflexible, and easily defeated by replaying a recording of the phrase. \\ \hline
+Caller ID and Knowledge-Based Authentication & The caller's number is trusted and personal questions are asked. & Caller ID can be faked, and answers are often exposed in data breaches. \\ \hline
+General-Purpose Speaker Verification Models & Pretrained neural models produce a voice embedding that can be compared with a stored one. & Trained mostly on wideband English speech. No liveness check, enrollment management, audit trail or access control. \\ \hline
+\end{tabular}
+\end{table}
+
+\section{Problem Statement}
+
+Banks, mobile wallets and telecom operators need to confirm a caller's identity quickly and reliably, but the methods they use today were not designed for that job. OTPs, PINs and security questions confirm what a caller has or knows, and attackers have learned to steal, intercept or guess all three. Voice biometrics can confirm who the caller actually is, yet it is rarely used in Pakistan. The first reason is technical: phone audio is narrowband, compressed and noisy, so a voice enrolled in good conditions often fails to match the same person on a real call. The second reason is language: most available speaker models are trained on English and do not perform reliably for Urdu speakers. The third reason is security: a plain voice match can be fooled by a replayed recording, and it cannot tell whether a second person is present and directing the caller. Even after a successful login, nothing stops the phone from being handed to someone else before a transaction is made. Finally, institutions need more than a model. They need a service they can call, a way for their staff to enroll and verify customers, strict separation between the customers of different agents, and a clear record of why each attempt was accepted or rejected. There is therefore a need for an integrated, Urdu-focused voice verification platform that copes with telephone-quality audio and proves that a single live person is answering. It must expose its results through a clear API and audit trail, and show how a bank can use it safely for real transactions.
+
+\section{Scope}
+
+This project builds a complete voice verification platform and a demonstration bank that uses it. The boundaries of the work are as follows.
+
+\begin{itemize}
+    \item \textbf{What the project covers:}
+    \begin{itemize}
+        \item \textbf{Biometric core:} an ECAPA-TDNN speaker embedding model fine-tuned for Urdu speech with a triplet loss~\cite{schroff2015facenet}, used with a multi-template enrollment that stores a clean template and a simulated telephone-channel template for each customer. This reduces the domain mismatch between enrollment and live calls.
+        \item \textbf{Active security layers:} a gatekeeper that uses pyannote speaker diarization~\cite{bredin2020pyannote, plaquet2023powerset} to reject recordings with no speech or more than one speaker. It is followed by a liveness check that asks for three random Urdu digits and confirms them with OpenAI's Whisper model~\cite{radford2023whisper}.
+        \item \textbf{Telephony simulation:} a software simulator that resamples audio to 8~kHz, applies a 300 to 3,400~Hz band-pass filter and adds noise at 15~dB signal-to-noise ratio.
+        \item \textbf{Identity platform:} a FastAPI~\cite{fastapi} backend with agent sign-up and login, customer enrollment, verification, continuous (step-up) verification, role-based access control and a forensic log of every attempt.
+        \item \textbf{Enterprise console:} a web application where agents enroll customers, verify callers, view dashboard statistics and inspect logs. It also includes integration documentation and a public demonstration page.
+        \item \textbf{Partner integration:} FinSecure, a mock bank with voice login, an Urdu voice assistant for balance checks and transfers, per-command voice re-verification and spoken confirmation for large transfers.
+        \item \textbf{Deployment:} five Docker services with all models built into the images, so the system runs offline on an evaluator's machine.
+    \end{itemize}
+    \item \textbf{What the project does not cover:}
+    \begin{itemize}
+        \item \textbf{Live telephone network integration:} connecting to SIP trunks, PBX switches or a real IVR is out of scope. Audio is captured through the browser microphone, and telephone conditions are simulated in software.
+        \item \textbf{Real banking:} FinSecure uses a local ledger with demonstration accounts. It is not connected to any core banking system or payment network such as Raast.
+        \item \textbf{Production hardening:} HTTPS termination, managed secrets, a shared session store and certification against State Bank of Pakistan requirements are left for a production deployment.
+        \item \textbf{Other languages:} the liveness challenge and the voice assistant are built for Urdu (with some English phrases). Other regional languages are not supported.
+    \end{itemize}
+\end{itemize}
+
+\section{Modules}
+
+The system is divided into separate modules, each responsible for one part of the work. The first four modules form the verification pipeline. The remaining three provide the platform around it and the partner integration.
+
+\subsection{Security Gatekeeper Module}
+This is the first check on every recording. It confirms that the audio contains exactly one human speaker before any other model runs.
+\begin{enumerate}
+    \item Uses pyannote speaker diarization to count the distinct speakers in the recording.
+    \item Rejects recordings with no speech or with more than one speaker (a possible sign of coercion), and skips all later stages for that attempt.
+\end{enumerate}
+
+\subsection{Active Liveness Challenge Module}
+This module proves that the caller is answering live rather than playing back an old recording.
+\begin{enumerate}
+    \item Generates a random three-digit challenge with a cryptographically secure generator and ties it to a single-use session.
+    \item Transcribes the spoken answer with Whisper (``small'' model, Urdu) and accepts it only if it matches the expected digits with at least 80\% similarity.
+\end{enumerate}
+
+\subsection{Multi-Template Biometric Engine}
+This module turns speech into a voiceprint and compares voiceprints.
+\begin{enumerate}
+    \item At enrollment, takes three recordings and builds two 192-dimensional templates with the fine-tuned ECAPA-TDNN model: one from the clean audio and one from a simulated telephone version.
+    \item At verification, extracts a live embedding and compares it with both templates using cosine similarity, keeping the higher score.
+\end{enumerate}
+
+\subsection{Decision and Scoring Engine}
+This module combines the stage results into one decision and a clear response.
+\begin{enumerate}
+    \item Accepts the voice only if the best cosine similarity reaches the equal error rate threshold of 0.2393, and authenticates the caller only if both liveness and voice match pass.
+    \item Returns the raw similarity, a user-friendly score, the liveness score, a risk value and a plain-language reason for any rejection.
+\end{enumerate}
+
+\subsection{Identity, Access and Audit Module}
+This module manages who can use the platform and what each user can see.
+\begin{enumerate}
+    \item Handles agent sign-up and login with bcrypt-hashed passwords and an HttpOnly session cookie. CNIC is the identity key for both agents and customers.
+    \item Links every customer to the agent who enrolled them. Agents see only their own customers and logs, while the super administrator sees everything.
+    \item Records every verification attempt with its result, failure reason, scores and processing time.
+\end{enumerate}
+
+\subsection{Enterprise Console Module}
+A web application for bank agents and administrators.
+\begin{enumerate}
+    \item Provides pages for the dashboard, customer enrollment, caller verification, forensic logs, account settings and API documentation.
+    \item Shows each decision with its stage-by-stage scores, so an agent can see exactly why an attempt passed or failed.
+\end{enumerate}
+
+\subsection{FinSecure Voice Banking Module}
+A mock bank that shows how a partner institution uses AwaazOnboard.
+\begin{enumerate}
+    \item Lets customers log in by voice through the AwaazOnboard challenge-response flow and greets them with their registered name.
+    \item Understands spoken Urdu commands for balance checks and transfers. Every command is re-verified against the account owner's voiceprint, and transfers of PKR 10,000 or more need a spoken confirmation.
+\end{enumerate}
+
+\section{Work Division}
+
+The work was shared among the team members, combining Computer Science and Financial Technology skills, as shown in Table~\ref{tab:work_division}.
+
+\begin{table}[H]
+\centering
+\caption{Project Work Division}
+\label{tab:work_division}
+\begin{tabular}{|L{3.2cm}|L{10.6cm}|}
+\hline
+\textbf{Team Member} & \textbf{Assigned Responsibilities} \\ \hline
+Haseeb Sultan & Core system architecture, backend AI pipeline (pyannote, Whisper, ECAPA-TDNN), verification and decision logic, FastAPI development, FinSecure banking backend and Docker deployment. \\ \hline
+Tooba & Frontend development, enterprise console UI/UX, API response visualisation and user interface integration. \\ \hline
+Zainab Tahir & Product UX, persona mapping, IVR script flow and functional feature backlog management. \\ \hline
+Fawad Liaqat & Business architecture, regulatory mapping (SBP mandates), market sizing and unit economics. \\ \hline
+\end{tabular}
+\end{table}

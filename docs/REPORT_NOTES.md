@@ -178,3 +178,10 @@ Figures/tables worth including: baseline vs ft1 EER table; DEV training curve; s
 ## 15. Where the other conversation answers live
 - DEMO_QA Q1 (narrowband vs wideband) is in `docs/DEMO_QA.md`.
 - Chat-only (not logged elsewhere): discussion of retraining on real 2G audio and a two-model (clean + narrowband) alternative on 2026-11-27. Treat any expected numbers from it as planning estimates, not measurements. Add them to DEMO_QA if the examiner topic comes up.
+
+## 16. ft2 results (scored once, 2026-12-02)
+- EVAL-OSC (modern OmniVoice clones): EER E1 / E2 / E3 = 4.37 / 19.42 / 17.96 % (AUC 0.989 / 0.905 / 0.908); ft1 was 27.18 / 45.15 / 43.69 % (AUC 0.78 / 0.59 / 0.60). R2 passes.
+- EVAL-LUMS: 10.03 / 11.58 / 10.98 % (ft1 3.21 / 10.68 / 12.98). R1 fails on clean (E1) only; the loss is on VITS (13.6 % vs Tacotron 0.6 %). Telephony conditions are equal or better than ft1.
+- R3 (XTTS unseen generator) not done: free Colab GPU quota ran out. State it as not done.
+- Story for the chapter: adding modern-clone training data fixed the generalisation failure on telephony audio (45 % -> 19 % EER) at the cost of clean-condition VITS accuracy; deployment choice and threshold calibration are still open. Full table in DEEPFAKE_TRACKER §16.
+- The main FYP-II report (`report/`, Development template) was written WITHOUT any deepfake content, per the user's instruction; the deepfake chapter (`docs/REPORT_CHAPTER_DRAFT.md`) is added later.

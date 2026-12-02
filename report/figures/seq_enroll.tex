@@ -1,0 +1,40 @@
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,
+  msg/.style={-{Stealth[length=2mm]}, thick, draw=black!80},
+  ret/.style={-{Stealth[length=2mm]}, dashed, draw=black!70},
+  mlab/.style={font=\scriptsize, above=0.5pt, align=center, inner sep=1pt, fill=white},
+  act/.style={draw=boxline, fill=white, rounded corners=2pt, font=\scriptsize, align=center, inner sep=2.5pt, execute at begin node=\nohyph},
+  head/.style={draw=boxline, fill=boxfill, font=\footnotesize\bfseries, align=center, text width=2.45cm, minimum height=13mm, inner sep=2pt, anchor=north}]
+\draw[dashed, black!45] (1.35,-0.75) -- (1.35,-16.99);
+\draw[dashed, black!45] (4.43,-0.75) -- (4.43,-16.99);
+\draw[dashed, black!45] (7.50,-0.75) -- (7.50,-16.99);
+\draw[dashed, black!45] (10.58,-0.75) -- (10.58,-16.99);
+\draw[dashed, black!45] (13.65,-0.75) -- (13.65,-16.99);
+\node[head] at (1.35,0.55) {Agent};
+\node[head] at (4.43,0.55) {Enterprise\\Console};
+\node[head] at (7.50,0.55) {AwaazOnboard\\API};
+\node[head] at (10.58,0.55) {Enrollment\\Manager};
+\node[head] at (13.65,0.55) {PostgreSQL /\\Voiceprint Store};
+\draw[msg] (1.35,-1.91) -- node[mlab] {enter CNIC, name;\\record 3 takes} (4.43,-1.91);
+\draw[msg] (4.43,-2.87) -- node[mlab] {POST /customers/enroll\\(3 WebM takes)} (7.50,-2.87);
+\node[act, text width=3.60cm] at (7.50,-3.70) {validate CNIC;\\check not enrolled};
+\node[act, text width=3.60cm] at (7.50,-4.93) {convert each take to\\16 kHz mono WAV};
+\draw[msg] (7.50,-5.95) -- node[mlab] {create\_multi\_template(cnic, takes)} (10.58,-5.95);
+\node[act, text width=3.60cm] at (10.58,-7.34) {ECAPA embedding\\of the clean take};
+\node[act, text width=3.60cm] at (10.58,-8.56) {simulate phone line\\(8 kHz, 300--3400 Hz, 15 dB)};
+\node[act, text width=3.60cm] at (10.58,-9.79) {ECAPA embedding of\\the telephone take};
+\draw[black!70, thin] (8.63,-6.29) rectangle (12.53,-10.47);
+\node[draw=black!70, fill=greyfill, font=\scriptsize\bfseries, anchor=north west, inner sep=2pt] (tag) at (8.63,-6.29) {loop};
+\node[font=\scriptsize\itshape, anchor=west, inner sep=2pt] at (tag.east) {[for each of the 3 takes]};
+\node[act, text width=3.60cm] at (10.58,-11.42) {average each branch:\\clean + telephony templates};
+\draw[msg] (10.58,-12.44) -- node[mlab] {save \{cnic\}\_baseline.pt} (13.65,-12.44);
+\draw[ret] (10.58,-13.06) -- node[mlab] {success} (7.50,-13.06);
+\draw[msg] (7.50,-14.02) -- node[mlab] {insert Customer (owner = agent)\\and CustomerEnrollment} (13.65,-14.02);
+\node[act, text width=3.60cm] at (7.50,-14.85) {delete temporary\\audio files};
+\draw[ret] (7.50,-15.87) -- node[mlab] {200 OK ``securely enrolled''} (4.43,-15.87);
+\draw[ret] (4.43,-16.49) -- node[mlab] {show enrolled customer} (1.35,-16.49);
+\end{tikzpicture}
+\caption{Sequence diagram: customer voice enrollment, showing how a clean and a telephone template are built from three takes.}
+\label{fig:seq_enroll}
+\end{figure}

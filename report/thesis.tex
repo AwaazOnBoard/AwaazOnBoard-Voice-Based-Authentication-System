@@ -1,0 +1,80 @@
+% AwaazOnboard FYP-II final report. Compile with pdfLaTeX (Overleaf default) + BibTeX.
+\documentclass{fast-nuces-bs}
+
+\usepackage{lmodern}
+\usepackage{mathptmx}% Times Roman font
+\usepackage[T1]{fontenc}
+\usepackage{sectsty}
+\usepackage{tikz-uml}
+\usepackage{titlesec}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[ruled,linesnumbered]{algorithm2e}
+\usepackage[section]{placeins}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,shapes.misc,shapes.multipart,fit,calc,backgrounds}
+
+\setcitestyle{numbers,square}
+\input{macros}
+
+% Four authors and two departments: tighten the title page so it stays on one page
+\makeatletter
+\patchcmd{\maketitle}{\vspace{1.5cm}}{\vspace{0.9cm}}{}{}
+\patchcmd{\maketitle}{\vspace{0.75cm}}{\vspace{0.4cm}}{}{}
+\patchcmd{\maketitle}{\vspace{.5cm}}{\vspace{.1cm}}{}{}
+\makeatother
+
+% Information about the Thesis
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\department{Department of Computer Science\\Department of Financial Technology}
+\faculty{Computer Science}
+\degreeyear{2026}
+\degreemonth{December}
+\degreename{Computer Science}
+\campuscity{Islamabad}
+\authorone{Zainab Tahir}{22I-9848 (FT)}
+\authortwo{Fawad Liaqat}{22I-2743 (FT)}
+\authorthree{Haseeb Sultan}{22I-0874 (CS)}
+\authorfour{Tooba}{22I-1357 (CS)}
+\supervisor{Mr. Muhammed Owais Idrees}
+\sessionduration{2022-2026}
+\cosupervisor{Mr. Mehmood Ur Rehman}
+\deanname{Dr. Dean Computing}
+\directorname{Dr. Director of the Campus}
+\hodname{Dr. Head of Computer Science Department}
+\fypcoordinatorname{Name of FYP Coordinator}
+\title{AwaazOnboard: Voice-as-a-Service\\Biometric Authentication API}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\addto\captionsenglish{\renewcommand{\bibname}{References}}
+
+\begin{document}
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+\chapter*{Acknowledgements}
+\addcontentsline{toc}{chapter}{Acknowledgements}
+\input{sections/acknowledgements}
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\input{sections/abstract}
+
+\cleardoublepage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\include{sections/chapter1}
+\include{sections/chapter2}
+\include{sections/chapter3}
+\include{sections/chapter4}
+\include{sections/conclusions}
+
+\bibliographystyle{ieeetr}
+\bibliography{bib}
+\addcontentsline{toc}{chapter}{References}
+
+\end{document}

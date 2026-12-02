@@ -1,0 +1,49 @@
+% ---------------------------------------------------------------------------
+% Shared helpers for the AwaazOnboard final report
+% ---------------------------------------------------------------------------
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{3em}
+\raggedbottom
+
+% Use-case specification block (same field order as the FYP-I report)
+\newcommand{\ucfield}[2]{\textbf{#1:} #2\par}
+\newenvironment{usecase}[2]{%
+  \par\medskip\noindent\textbf{ID:} #1\par
+  \noindent\textbf{Name:} #2\par
+  \setlength{\parskip}{0.2em}%
+}{\par\medskip}
+
+\newcommand{\nohyph}{\hyphenpenalty=10000\exhyphenpenalty=10000\relax}
+% Small monospace for endpoints and identifiers
+\newcommand{\ep}[1]{\texttt{#1}}
+
+% Diagram colours (kept muted so the report prints well in black and white)
+\definecolor{boxfill}{RGB}{236,242,250}
+\definecolor{boxline}{RGB}{52,86,140}
+\definecolor{mlfill}{RGB}{241,236,250}
+\definecolor{dbfill}{RGB}{238,246,238}
+\definecolor{warnfill}{RGB}{252,238,236}
+\definecolor{greyfill}{RGB}{245,245,245}
+
+\tikzset{
+  box/.style={draw=boxline, fill=boxfill, rounded corners=2pt, align=center, font=\small, inner sep=5pt, minimum height=8mm},
+  mlbox/.style={box, fill=mlfill},
+  dbbox/.style={draw=boxline, fill=dbfill, cylinder, shape border rotate=90, aspect=0.18, align=center, font=\small, minimum height=12mm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75},
+  darr/.style={arr, dashed},
+  lbl/.style={font=\footnotesize, fill=white, inner sep=1.5pt, align=center},
+  % flowchart
+  fstart/.style={draw=boxline, fill=boxfill, rounded rectangle, font=\small\bfseries, minimum width=22mm, minimum height=8mm},
+  fproc/.style={draw=boxline, fill=boxfill, rectangle, rounded corners=1pt, align=center, font=\small, text width=54mm, minimum height=8mm, inner sep=4pt},
+  fdec/.style={draw=boxline, fill=mlfill, diamond, aspect=2.4, align=center, font=\small, inner sep=0pt, text width=36mm},
+  fend/.style={draw=boxline, fill=warnfill, rectangle, rounded corners=1pt, align=center, font=\small, text width=44mm, inner sep=4pt},
+  fok/.style={draw=boxline, fill=dbfill, rectangle, rounded corners=1pt, align=center, font=\small, text width=44mm, inner sep=4pt},
+  % data flow diagrams (Gane-Sarson style)
+  dfdproc/.style={draw=boxline, fill=boxfill, rounded corners=6pt, align=center, font=\small, text width=27mm, minimum height=14mm, inner sep=3pt},
+  dfdext/.style={draw=black!80, fill=greyfill, rectangle, align=center, font=\small, text width=24mm, minimum height=10mm},
+  dfdstore/.style={draw=black!80, fill=dbfill, rectangle, align=left, font=\small, text width=34mm, minimum height=7mm, inner sep=3pt},
+  % state diagram
+  st/.style={draw=boxline, fill=boxfill, rounded corners=7pt, align=center, font=\small, minimum height=9mm, inner sep=5pt},
+}

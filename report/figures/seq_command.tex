@@ -1,0 +1,40 @@
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,
+  msg/.style={-{Stealth[length=2mm]}, thick, draw=black!80},
+  ret/.style={-{Stealth[length=2mm]}, dashed, draw=black!70},
+  mlab/.style={font=\scriptsize, above=0.5pt, align=center, inner sep=1pt, fill=white},
+  act/.style={draw=boxline, fill=white, rounded corners=2pt, font=\scriptsize, align=center, inner sep=2.5pt, execute at begin node=\nohyph},
+  head/.style={draw=boxline, fill=boxfill, font=\footnotesize\bfseries, align=center, text width=2.45cm, minimum height=13mm, inner sep=2pt, anchor=north}]
+\draw[dashed, black!45] (1.35,-0.75) -- (1.35,-15.26);
+\draw[dashed, black!45] (4.43,-0.75) -- (4.43,-15.26);
+\draw[dashed, black!45] (7.50,-0.75) -- (7.50,-15.26);
+\draw[dashed, black!45] (10.58,-0.75) -- (10.58,-15.26);
+\draw[dashed, black!45] (13.65,-0.75) -- (13.65,-15.26);
+\node[head] at (1.35,0.55) {Customer};
+\node[head] at (4.43,0.55) {FinSecure\\Portal};
+\node[head] at (7.50,0.55) {FinSecure\\API};
+\node[head] at (10.58,0.55) {AwaazOnboard\\API};
+\node[head] at (13.65,0.55) {Bank Ledger\\(SQLite)};
+\draw[msg] (1.35,-1.88) -- node[mlab] {``bees hazaar rupay\\Ali ko bhejo''} (4.43,-1.88);
+\draw[msg] (4.43,-2.48) -- node[mlab] {POST /bank/command (WAV)} (7.50,-2.48);
+\draw[msg] (7.50,-3.08) -- node[mlab] {POST /authenticate/continuous} (10.58,-3.08);
+\node[act, text width=2.60cm] at (10.58,-3.88) {gatekeeper +\\voice match};
+\draw[ret] (10.58,-4.87) -- node[mlab] {authenticated: true} (7.50,-4.87);
+\node[act, text width=3.60cm] at (7.50,-5.67) {Whisper transcript, then parse:\\TRANSFER 20,000 to Ali};
+\node[act, text width=3.60cm] at (7.50,-6.86) {amount $\geq$ 10,000: check limits,\\create one-time token (120 s)};
+\draw[ret] (7.50,-7.84) -- node[mlab] {CONFIRMATION\_REQUIRED + token} (4.43,-7.84);
+\draw[ret] (4.43,-8.44) -- node[mlab] {ask for spoken confirmation} (1.35,-8.44);
+\draw[msg] (1.35,-9.04) -- node[mlab] {``haan confirm karo''} (4.43,-9.04);
+\draw[msg] (4.43,-9.64) -- node[mlab] {POST /bank/command (WAV, token)} (7.50,-9.64);
+\draw[msg] (7.50,-10.24) -- node[mlab] {POST /authenticate/continuous} (10.58,-10.24);
+\draw[ret] (10.58,-10.84) -- node[mlab] {authenticated: true} (7.50,-10.84);
+\node[act, text width=3.60cm] at (7.50,-11.65) {transcript contains a confirmation,\\no negation; use up the token};
+\draw[msg] (7.50,-12.96) -- node[mlab] {atomic debit (balance $\geq$ amount)\\+ transaction row} (13.65,-12.96);
+\draw[ret] (13.65,-13.56) -- node[mlab] {reference, new balance} (7.50,-13.56);
+\draw[ret] (7.50,-14.16) -- node[mlab] {SUCCESS (English + Urdu reply)} (4.43,-14.16);
+\draw[ret] (4.43,-14.76) -- node[mlab] {show receipt} (1.35,-14.76);
+\end{tikzpicture}
+\caption{Sequence diagram: a high-value voice transfer in FinSecure. Both the command and the confirmation are re-verified by voice.}
+\label{fig:seq_command}
+\end{figure}

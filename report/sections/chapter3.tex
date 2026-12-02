@@ -1,0 +1,151 @@
+\chapter{System Overview}
+
+AwaazOnboard is an identity service that banks, wallets and telecom operators can call to find out whether a caller really is the customer they claim to be. Partners send it a recording and a CNIC. It replies with a decision, the score from every stage and a plain-language reason. The service also has its own web console, so staff at a partner institution can enroll customers and verify callers without writing any code. FinSecure, a mock bank built for this project, shows the second way of using the service: through the API, from another application.
+
+The design follows three principles. First, \textbf{cheap checks come first}: a recording that is silent or contains two voices is rejected before the heavier speech and voice models run. Second, \textbf{every decision is explained}: each stage reports its score, and the reason for a rejection is stored and shown to staff. Third, \textbf{biometric data is kept to a minimum}: recordings are deleted as soon as a request finishes, and only numeric voiceprints are kept.
+
+\section{Architectural Design}
+
+\subsection{Architectural Style}
+
+The system uses a \textbf{layered client-server architecture} made up of two cooperating services. Figure~\ref{fig:architecture} shows the main parts and how they connect.
+
+\input{figures/architecture}
+
+The four layers are:
+\begin{enumerate}
+    \item \textbf{Presentation layer:} two Next.js web applications. The Enterprise Console (port 3000) is used by agents and administrators. The FinSecure Portal (port 3001) is used by bank customers. The console forwards all its API calls through a \ep{/\allowbreak{}api/\allowbreak{}*} rewrite to the AwaazOnboard backend, so the session cookie stays on the same origin.
+    \item \textbf{Application layer:} two FastAPI services. The AwaazOnboard API (port 8000) handles accounts, enrollment, verification, access control and logging. The FinSecure API (port 8001) handles voice login, the Urdu voice assistant, spoken confirmations and the ledger.
+    \item \textbf{Inference layer:} the models, loaded once when the AwaazOnboard service starts: the pyannote gatekeeper, the Whisper ``small'' model for liveness, the fine-tuned ECAPA-TDNN model and the telephony simulator. FinSecure loads its own copy of Whisper ``small'' for understanding commands.
+    \item \textbf{Persistence layer:} PostgreSQL 15 for accounts, customers, enrollments and logs; a disk volume for voiceprint files; and a SQLite database for the FinSecure accounts and transactions.
+\end{enumerate}
+
+Table~\ref{tab:module_mapping} shows where each module from Chapter~1 sits in this architecture.
+
+\begin{table}[H]
+\centering
+\caption{Mapping of Modules to Architectural Components}
+\label{tab:module_mapping}
+\begin{tabular}{|L{4.2cm}|L{2.6cm}|L{6.8cm}|}
+\hline
+\textbf{Module} & \textbf{Layer} & \textbf{Main Components} \\ \hline
+Security Gatekeeper & Inference & \ep{SecurityGatekeeper} (pyannote speaker-diarization-3.1) \\ \hline
+Active Liveness Challenge & Application, Inference & \ep{ChallengeGenerator}, \ep{UrduASRInference} (Whisper small), \ep{LivenessValidator} \\ \hline
+Multi-Template Biometric Engine & Inference, Persistence & \ep{EcapaVerifier}, \ep{EnrollmentManager}, \ep{TelephonySimulator}, voiceprint volume \\ \hline
+Decision and Scoring Engine & Application & \ep{/\allowbreak{}authenticate/\allowbreak{}verify} and \ep{/\allowbreak{}authenticate/\allowbreak{}continuous} handlers \\ \hline
+Identity, Access and Audit & Application, Persistence & login and session handling, scoped query helpers, \ep{AuthLog} and \ep{AuditLog} tables \\ \hline
+Enterprise Console & Presentation & dashboard, enrollment, authenticate, logs, settings and API pages \\ \hline
+FinSecure Voice Banking & Presentation, Application & FinSecure portal, \ep{bank\_\allowbreak{}main.\allowbreak{}py} (ASR, command parser, step-up, ledger) \\ \hline
+\end{tabular}
+\end{table}
+
+\subsection{Modular Collaboration}
+
+When a verification request arrives at \ep{/\allowbreak{}authenticate/\allowbreak{}verify}, the modules work in a fixed order rather than all at once. The API first checks that the challenge session exists and converts the recording to 16~kHz mono WAV. The gatekeeper then runs. If it finds no speech or more than one speaker, the attempt ends immediately, Whisper and ECAPA-TDNN are skipped, and the rejection is logged. This saves processing time and avoids producing a meaningless voice score from noise.
+
+If the gatekeeper passes, both the liveness check and the voice match run, and the decision requires both to pass. Running both, even when liveness has already failed, is deliberate. The log then shows whether a rejected attempt had the right voice with the wrong digits, which points to a replayed recording, or the right digits with the wrong voice, which points to an impostor. After the decision, the API deletes the challenge session, writes the log entries and removes the temporary audio files.
+
+The continuous mode (\ep{/\allowbreak{}authenticate/\allowbreak{}continuous}) reuses the gatekeeper and the voice match but skips the digit challenge, because it checks free speech such as a banking command. FinSecure calls it for every command, so the identity of the speaker is confirmed again each time money could move, not just at login.
+
+\subsection{Deployment View}
+
+The whole system is described in one Docker Compose file with five services: \ep{postgres}, \ep{awaaz-backend}, \ep{bank-backend}, \ep{awaaz-ui} and \ep{bank-frontend}. The backend image is built on Python 3.10 with the CPU version of PyTorch 2.1. During the build, the Whisper, ECAPA-TDNN and pyannote models are downloaded and stored inside the image, and the image then switches to offline mode. As a result, an evaluator only needs Docker and the published images: a single start script pulls the images and starts the stack, with no internet access or GPU needed at runtime. Three named volumes keep the database, the voiceprints and the bank ledger across restarts. All four application containers run as non-root users, and both backend containers report their readiness through Docker health checks.
+
+\section{Design Models}
+
+Most of AwaazOnboard is a sequence of processing steps rather than a set of interacting objects, so a procedural design approach describes it best. This section therefore presents data flow diagrams at three levels and a state transition diagram for the banking process. The system-level sequence and activity diagrams were given in Section~2.1.3.
+
+\subsection{Data Flow Diagram (Level 0)}
+
+The context diagram in Figure~\ref{fig:dfd0} treats the whole platform as a single process and shows the data it exchanges with the four external entities.
+
+\input{figures/dfd0}
+
+\subsection{Data Flow Diagram (Level 1)}
+
+Figure~\ref{fig:dfd1} breaks the platform into its five main processes. It also shows six data stores: two of them, the agent sessions and the challenge sessions, are held in memory, and the rest are persistent. No raw audio appears in any data store.
+
+\input{figures/dfd1}
+
+\subsection{Data Flow Diagram (Level 2)}
+
+Figure~\ref{fig:dfd2} expands process 5.0, Verify Identity, which is the core of the platform. The gatekeeper (5.2) either passes single-speaker audio to the liveness and voice checks or sends a rejection straight to the decision step (5.5).
+
+\input{figures/dfd2}
+
+\subsection{State Transition Diagram}
+
+FinSecure's voice assistant waits for commands, so its behaviour is best described as a set of states. Figure~\ref{fig:state_transfer} shows how a single command moves through these states. A command can only reach the ``Executing Transfer'' state after its voice has been verified. For large amounts, it must also pass a second, separately verified confirmation.
+
+\input{figures/state_transfer}
+
+\section{Data Design}
+
+\subsection{Data Transformation Pipeline}
+
+Audio enters the system as a browser recording and is turned step by step into small numeric representations:
+\begin{enumerate}
+    \item \textbf{Upload to waveform:} the recording (WebM from the console, WAV from FinSecure) is saved to a temporary file and decoded with FFmpeg through pydub into a 16~kHz, mono waveform.
+    \item \textbf{Telephone simulation (enrollment only):} each enrollment take is also resampled to 8~kHz, filtered to the 300 to 3,400~Hz telephone band and mixed with white noise at 15~dB signal-to-noise ratio.
+    \item \textbf{Features:} Whisper converts the waveform into a log-Mel spectrogram and decodes it into Urdu text. That text is reduced to a list of digit words such as ``teen'', ``char'' and ``ek''. ECAPA-TDNN converts filterbank features into a single 192-dimensional embedding.
+    \item \textbf{Voiceprint:} at enrollment, the clean embeddings of the three takes are averaged, and so are the telephone embeddings. The two resulting vectors are saved together as one file per CNIC.
+    \item \textbf{Scores:} at verification, the live embedding is compared with both stored vectors. Only the scores, the decision and the reason are stored. The temporary audio files are deleted when the request finishes.
+\end{enumerate}
+
+\subsection{Data Storage and Databases}
+
+Table~\ref{tab:storage} lists every place where the system keeps data.
+
+\begin{longtable}{|L{3.6cm}|L{2.6cm}|L{7.4cm}|}
+\caption{Data Stores Used by the System}\label{tab:storage}\\
+\hline
+\textbf{Store} & \textbf{Technology} & \textbf{Contents} \\ \hline
+\endfirsthead
+\hline
+\textbf{Store} & \textbf{Technology} & \textbf{Contents} \\ \hline
+\endhead
+\ep{users} & PostgreSQL & Agent accounts keyed by CNIC: name, email, bcrypt password hash, phone, operator, lockout flags. \\ \hline
+\ep{customers} & PostgreSQL & End customers keyed by CNIC: name, phone, operator, and the owning agent (\ep{admin\_\allowbreak{}user\_\allowbreak{}id}). \\ \hline
+\ep{customer\_\allowbreak{}enrollments} & PostgreSQL & One row per enrolled customer: path to the voiceprint file, embedding size (192) and status. \\ \hline
+\ep{enrollments} & PostgreSQL & Optional voice enrollment of agents themselves (from the settings page). \\ \hline
+\ep{auth\_\allowbreak{}logs} & PostgreSQL & One row per verification attempt: session ID, CNIC, PASS or FAIL, liveness score, match score, failure reason, latency in milliseconds and timestamp. This table drives the dashboard and the logs page. \\ \hline
+\ep{audit\_\allowbreak{}logs} & PostgreSQL & Older, more detailed trail kept for staff accounts: expected digits, transcribed text, liveness flag, raw score and a status such as GRANTED or DENIED\_LIVENESS. \\ \hline
+\ep{enterprise\_\allowbreak{}apis} & PostgreSQL & Table reserved for partner API keys and webhooks (not yet used by any endpoint). \\ \hline
+Voiceprint files & Disk volume & \ep{\{cnic\}\_baseline.pt}, a PyTorch file holding the clean and telephony 192-dimensional vectors. \\ \hline
+\ep{accounts}, \ep{transactions} & SQLite (FinSecure) & Bank accounts with balances, and every voice transfer with its reference, amount, recipient, resulting balance and transcript. \\ \hline
+Challenge sessions & Memory & Session ID mapped to the three expected digits; removed once the attempt is evaluated. \\ \hline
+Agent sessions & Memory & Session token mapped to the logged-in agent. \\ \hline
+Pending transfers & Memory & One-time confirmation tokens for high-value transfers, with amount, recipient, expiry time and attempt count. \\ \hline
+\end{longtable}
+
+If PostgreSQL cannot be reached at startup, the AwaazOnboard service falls back to an in-memory SQLite database so that it can still start. In that mode, login and sign-up return HTTP 503 instead of creating accounts that would be lost.
+
+\section{Domain Model}
+
+The domain model connects the requirements to the software by showing the main entities, their attributes and how they relate. Figure~\ref{fig:domain} shows the model.
+
+\subsection{Core Entities and Attributes}
+
+\begin{itemize}
+    \item \textbf{User (Agent):} a staff member with a console login. Attributes: \ep{user\_\allowbreak{}id} (CNIC), \ep{full\_\allowbreak{}name}, \ep{email}, \ep{hashed\_\allowbreak{}password}, \ep{phone\_\allowbreak{}number}, \ep{network\_\allowbreak{}operator}, \ep{locked\_\allowbreak{}out}.
+    \item \textbf{Customer:} an end user who is verified by voice and has no login. Attributes: \ep{customer\_\allowbreak{}id} (CNIC), \ep{full\_\allowbreak{}name}, \ep{phone\_\allowbreak{}number}, \ep{network\_\allowbreak{}operator}, \ep{admin\_\allowbreak{}user\_\allowbreak{}id} (owning agent).
+    \item \textbf{CustomerEnrollment:} the record that a customer has a voiceprint. Attributes: \ep{template\_\allowbreak{}uri}, \ep{embedding\_\allowbreak{}dim}, \ep{status}.
+    \item \textbf{Voiceprint:} the file holding the clean and telephony templates (two 192-dimensional vectors).
+    \item \textbf{ChallengeSession:} a short-lived, in-memory pair of session ID and three expected digits.
+    \item \textbf{AuthLog:} the outcome of one verification attempt, with its scores, reason and latency.
+    \item \textbf{AuditLog:} an older, more detailed record kept for staff accounts, including the expected and transcribed digits.
+    \item \textbf{Account} and \textbf{Transaction} (FinSecure): a bank account with a balance, and the voice transfers made from it.
+    \item \textbf{PendingTransfer} (FinSecure): an in-memory, one-time confirmation for a high-value transfer.
+\end{itemize}
+
+\subsection{Entity Associations}
+
+\begin{itemize}
+    \item A \textbf{User} owns zero or more \textbf{Customers} (1-to-many). This ownership is the basis of access control.
+    \item A \textbf{Customer} has at most one \textbf{CustomerEnrollment} (1-to-1), which points to exactly one \textbf{Voiceprint} file.
+    \item A \textbf{Customer} has many \textbf{AuthLog} entries, linked by CNIC (1-to-many).
+    \item A \textbf{ChallengeSession} produces at most one \textbf{AuthLog} entry, because it is deleted after one attempt (1-to-0..1).
+    \item A FinSecure \textbf{Account} uses the same CNIC as the AwaazOnboard \textbf{Customer} (1-to-0..1). It records many \textbf{Transactions} and holds at most one \textbf{PendingTransfer} at a time.
+\end{itemize}
+
+\input{figures/domain}

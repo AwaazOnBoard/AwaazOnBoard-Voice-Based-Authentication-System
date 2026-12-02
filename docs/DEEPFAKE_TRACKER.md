@@ -521,3 +521,22 @@ Things that would silently ruin results, and how each is handled.
 **ft2 sets BUILT 2026-12-02 17:14 (`build_osc2.py trainval --mix`, code 1288ece), hashes in `frozen_hashes.json`:** TRAIN-OSC e1 3,412 files (1,706 real / 1,706 clones, 150 speakers, 214 min) sha256 f45c88f7…4a26; DEV-OSC e1 674 (337/337, 30 spk) fb2bf4f6…c547, e2 674 5c4e6018…3757. 117 LENGTH_ODD clones dropped with their real clips. Leak check E1: energy >7.2 kHz real 2.55e-9 vs clone 1.59e-9 (1.6x; was 2-3.7x before the mix), mean duration real 4.28 s vs clone 3.91 s (-9 %; the first set had -25 %). Cheap-feature probe on DEV-OSC NOT run before training (time); run it after, with the ft2 AUC comparison.
 
 **ft2 TRAINED 2026-12-02 (code dc8cf20, T4, Pro account, Drive checkpoints; config hash d8d888dfbb7610da):** 6 epochs, 2,433 optimiser steps, train items 6,500 (3,205 real / 3,295 fake: LUMS 3,088 + OSC 3,412), 7-10 clips/s, about 13 min train + 1.2 min dev per epoch (about 1 h 25 min total). Best = epoch 6 (the last; still improving, so under-trained; ft1's best epoch was 7 of 10). DEV EER % per epoch (dev:e1 / dev:e2 / devosc:e1 / devosc:e2): 1: 17.89/25.61/26.71/43.32; 2: 12.49/23.23/17.80/32.05; 3: 9.10/19.40/11.57/25.82; 4: 9.23/20.40/9.79/20.47; 5: 9.23/21.41/8.31/19.29; **6: 8.85/17.51/7.72/18.10 (select 13.05)**. Compare ft1 DEV: 9.86 / 17.14 (LUMS dev unchanged: no forgetting on dev). CAUTION: DEV-OSC clones went through the same mix (room tone, pace) as training, so devosc numbers are optimistic; EVAL-OSC (clean, normal-pace clones, frozen) is the honest test. Decision before any EVAL number: score ft2 as is (6 epochs), no extension. Ignore the harmless warnings: httplib2 timeout, trash purge UNAVAILABLE.
+
+**ft2 SCORED ONCE 2026-12-02 ~19:20 (code dc8cf20, `evaluate.py --run ft2`, ckpt `checkpoints/ft2/ft2_best.pt`, T4). tau (dev:e2 EER, log-odds) primary -0.8783 / multi -1.1435.** EER % (AUC), primary window:
+
+| Set | ft1 EER | ft2 EER (AUC) | ft2 at tau: BF-rej / SP-acc % |
+|---|---|---|---|
+| EVAL-LUMS E1 | 3.21 | 10.03 (0.975) | 2.30 / 19.30 |
+| EVAL-LUMS E2 | 10.68 | 11.58 (0.957) | 6.90 / 18.99 |
+| EVAL-LUMS E3 | 12.98 | 10.98 (0.960) | 4.90 / 24.12 |
+| EVAL-OSC E1 | 27.18 (0.78) | 4.37 (0.989) | 2.91 / 5.83 |
+| EVAL-OSC E2 | 45.15 (0.59) | 19.42 (0.905) | 23.79 / 14.56 |
+| EVAL-OSC E3 | 43.69 (0.60) | 17.96 (0.908) | 13.11 / 21.36 |
+
+Per attack (ft2, EVAL-LUMS E1/E2/E3): Tacotron 0.60 / 3.02 / 3.02; VITS 13.60 / 15.40 / 14.20. Multi-window is slightly worse everywhere (e.g. EVAL-OSC E2 19.90, E3 18.45). DEV e2 17.64 (Tacotron 1.83, VITS 25.00).
+
+**Verdicts on the pre-declared rules:**
+- **R2 PASS** (EVAL-OSC E2 19.42 % / AUC 0.905, E3 17.96 % / AUC 0.908; limit EER <= 30 %, AUC >= 0.75). The telephony AUCs are far above the cheap-feature probe (0.58-0.59), so ft2 is not only reading recording differences.
+- **R1 FAIL on E1 only** (limit ft1 + 3 points): E1 10.03 vs limit 6.21 (fail); E2 11.58 vs 13.68 (pass); E3 10.98 vs 15.98 (pass, better than ft1). The loss is on clean VITS fakes; Tacotron stays near 0. Honest framing: ft2 trades clean-condition VITS accuracy for much better modern-clone and telephony performance; on the deployment conditions (E2/E3) it is equal or better on LUMS and far better on OSC.
+- **R3 NOT DONE**: free Colab GPU quota ran out (19:30); XTTS cells are ready in the scratch notebook (section 5). Report as not done.
+- Deployment choice (ft1 vs ft2) is open; not decided tonight. Cheap-feature probe on DEV-OSC still not run.

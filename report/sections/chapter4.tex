@@ -1,0 +1,240 @@
+\chapter{Implementation and Testing}
+
+This chapter describes how the designs from the earlier chapters were built and how the result was tested. It presents the main algorithms in pseudocode, lists the third-party libraries and models the system depends on, and reports the tests that were run on the finished code.
+
+\section{Algorithm Design}
+
+\subsection{Challenge-Response Verification}
+
+Algorithm~\ref{alg:verify} is the core of the platform. It runs for every call to \ep{/\allowbreak{}authenticate/\allowbreak{}verify}, whether from the console or from FinSecure's voice login. The early exit after the gatekeeper keeps unusable audio away from the heavier models. After that, both the liveness check and the voice match are always run, so the log records the full picture.
+
+\begin{algorithm}[!htbp]
+\caption{Challenge-response verification (\ep{/\allowbreak{}authenticate/\allowbreak{}verify})}
+\label{alg:verify}
+\SetAlgoLined
+\DontPrintSemicolon
+\KwIn{session\_id, CNIC, recording}
+\KwOut{decision with stage scores and a message}
+expected $\leftarrow$ ActiveSessions[session\_id]\;
+\If{expected is missing}{\Return HTTP 400 ``Invalid or expired session''}
+audio $\leftarrow$ convert recording to 16 kHz mono WAV\;
+\tcp{Stage 0: gatekeeper}
+(ok, reason) $\leftarrow$ Diarize(audio) \tcp*{accept only exactly one speaker}
+\If{not ok}{
+  delete ActiveSessions[session\_id]\;
+  Log(FAIL, ``Gatekeeper Rejected: '' + reason)\;
+  \Return authenticated = false (liveness and biometric skipped)\;
+}
+\tcp{Stage 1: liveness}
+words $\leftarrow$ MapUrduDigits(Whisper.Transcribe(audio, language = Urdu))\;
+liveness $\leftarrow$ SequenceSimilarity(DigitWords(expected), words)\;
+livenessPassed $\leftarrow$ liveness $\geq 0.80$\;
+\tcp{Stage 2: biometric}
+templates $\leftarrow$ Load(\{CNIC\}\_baseline.pt) \tcp*{clean and telephony vectors}
+e $\leftarrow$ ECAPA.Embed(audio)\;
+s $\leftarrow \max_{t \in \text{templates}} \cos(e, t)$\;
+isMatch $\leftarrow$ s $\geq 0.2393$\;
+\tcp{Decision}
+authenticated $\leftarrow$ livenessPassed \textbf{and} isMatch\;
+delete ActiveSessions[session\_id]\;
+Log(PASS or FAIL with reason, liveness, UXScore(s), latency)\;
+\Return authenticated, s, UXScore(s), liveness, message\;
+\end{algorithm}
+
+\subsection{Multi-Template Enrollment}
+
+Algorithm~\ref{alg:enroll} builds a customer's voiceprint. The key idea is that each take is also converted into a simulated telephone recording. A later call over a phone line can then be compared with a template that was itself made under telephone-like conditions.
+
+\begin{algorithm}[!htbp]
+\caption{Multi-template enrollment (\ep{/\allowbreak{}customers/\allowbreak{}enroll})}
+\label{alg:enroll}
+\SetAlgoLined
+\DontPrintSemicolon
+\KwIn{CNIC, customer name, three recordings, owning agent}
+\KwOut{voiceprint file and enrollment records}
+CNIC $\leftarrow$ ValidateCNIC(CNIC) \tcp*{13 digits, dashes removed}
+\If{customer already enrolled}{\Return HTTP 400}
+C $\leftarrow [\,]$; T $\leftarrow [\,]$\;
+\ForEach{take in recordings}{
+  x $\leftarrow$ convert take to 16 kHz mono WAV\;
+  append ECAPA.Embed(x) to C\;
+  y $\leftarrow$ Resample(x, 8 kHz); y $\leftarrow$ BandPass(y, 300--3400 Hz); y $\leftarrow$ y + Noise(SNR = 15 dB)\;
+  append ECAPA.Embed(y) to T\;
+}
+Save \{clean: mean(C), telephony: mean(T)\} as \{CNIC\}\_baseline.pt\;
+Create or update Customer(CNIC, name, owner = agent) and add CustomerEnrollment\;
+Delete temporary audio files\;
+\end{algorithm}
+
+\subsection{Voice Banking Command with Step-Up Confirmation}
+
+Algorithm~\ref{alg:command} is FinSecure's command handler. The voice check comes first, so nothing is transcribed or executed for a speaker who is not the account owner.
+
+\begin{algorithm}[!htbp]
+\caption{FinSecure voice command (\ep{/\allowbreak{}bank/\allowbreak{}command})}
+\label{alg:command}
+\SetAlgoLined
+\DontPrintSemicolon
+\KwIn{CNIC, recording, optional confirmation token}
+\KwOut{balance, transfer receipt, confirmation request or rejection}
+\If{token given \textbf{and} no valid pending transfer for (token, CNIC)}{\Return HTTP 410 ``confirmation expired''}
+r $\leftarrow$ AwaazOnboard.Continuous(CNIC, recording) \tcp*{gatekeeper + voice match}
+\lIf{AwaazOnboard unreachable}{\Return HTTP 503 (blocked, fail closed)}
+\If{r is not a pass}{discard any pending transfer; \Return HTTP 401 (blocked)}
+text $\leftarrow$ Whisper.Transcribe(recording) \tcp*{primed decode, unprimed retry if unusable}
+\eIf{a pending transfer exists}{
+  d $\leftarrow$ ConfirmationDecision(text) \tcp*{a negation always means cancel}
+  \uIf{d = cancel}{discard; \Return CANCELLED}
+  \uElseIf{d = unclear}{attempts++; \lIf{attempts $\geq$ 3}{discard} \Return ask again}
+  \Else{use up the token; \Return ExecuteTransfer(pending)}
+}{
+  cmd $\leftarrow$ ParseCommand(text) \tcp*{intent, amount, recipient, negation}
+  \uIf{cmd.intent = CHECK\_BALANCE}{\Return balance in English and Urdu}
+  \uElseIf{cmd.intent $\neq$ TRANSFER}{\Return ask the customer to repeat}
+  \uElseIf{cmd.amount $\geq$ 10{,}000}{check limits and balance; create one-time token (120 s); \Return CONFIRMATION\_REQUIRED}
+  \Else{\Return ExecuteTransfer(cmd)}
+}
+\end{algorithm}
+
+\texttt{ExecuteTransfer} performs a single conditional database update, ``subtract the amount where balance $\geq$ amount''. A transfer therefore either completes in full or does not happen at all, and two requests arriving together cannot overdraw the account. It also refuses amounts below PKR 1 or above PKR 500,000.
+
+\subsection{Scoring and Score Presentation}
+
+The voice match uses cosine similarity between the live embedding $\mathbf{e}$ and each stored template $\mathbf{t}_k$, keeping the best of the two:
+\begin{equation}
+s = \max_{k \in \{\text{clean},\,\text{telephony}\}} \frac{\mathbf{e} \cdot \mathbf{t}_k}{\lVert \mathbf{e} \rVert \, \lVert \mathbf{t}_k \rVert}
+\end{equation}
+The voice is accepted when $s \geq T$, where $T = 0.2393$ is the equal error rate threshold of the fine-tuned model. This is the point at which false acceptances and false rejections are balanced, and it was established in the first phase of the project.
+
+Raw cosine values close to 0.24 look low to a non-technical reader, even though they are matches. The system therefore also reports a ``user-facing score'' $u$ that places every match between 0.80 and 1.00 and every non-match below 0.80:
+\begin{equation}
+u =
+\begin{cases}
+0.80 + 0.20 \cdot \dfrac{s - T}{1 - T} & \text{if } s \geq T \\[2ex]
+0.79 \cdot \dfrac{s + 1}{T + 1} & \text{if } s < T
+\end{cases}
+\end{equation}
+Both branches are linear and do not overlap, so the logs page can convert the stored user-facing score back into the exact raw cosine and show its margin from the threshold.
+
+\subsection{Liveness Matching}
+
+Whisper is run with the language set to Urdu, a prompt listing the Urdu digit words, and temperature 0. Before decoding, leading and trailing silence is trimmed. The resulting text is split into words, and each word is looked up in a dictionary that maps Urdu digit words and their common misspellings (for example, several spellings of \textit{chaar} and \textit{paanch}) to digit names. The validator then compares the expected digit names with the detected ones using the ratio from Python's \ep{difflib.\allowbreak{}SequenceMatcher}. A ratio of 0.80 or more passes. With three digits, a single wrong digit gives a ratio of 0.67, so every digit must be right.
+
+\section{External APIs/SDKs}
+
+Table~\ref{tab:apis} lists the third-party libraries, models and frameworks used in the implementation, with the versions pinned in the project. The speaker model uses the SpeechBrain toolkit~\cite{ravanelli2021speechbrain}, with the project's fine-tuned Urdu weights loaded in place of the original English weights.
+
+{\small
+\begin{longtable}{|L{2.7cm}|L{2.6cm}|L{4.3cm}|L{3.5cm}|}
+\caption{External APIs, SDKs, Models and Libraries}\label{tab:apis}\\
+\hline
+\textbf{API / Version} & \textbf{Description} & \textbf{Purpose of Usage} & \textbf{Endpoint / Class Used} \\ \hline
+\endfirsthead
+\hline
+\textbf{API / Version} & \textbf{Description} & \textbf{Purpose of Usage} & \textbf{Endpoint / Class Used} \\ \hline
+\endhead
+FastAPI 0.109.0 with Uvicorn 0.27.0 & Asynchronous Python web framework and server & REST APIs of both backends, form and file uploads, Swagger documentation & \ep{fastapi.\allowbreak{}FastAPI}, \ep{UploadFile}, \ep{Form} \\ \hline
+pyannote.audio 3.1.1 & Neural speaker diarization toolkit & Gatekeeper: counts speakers to reject silence and multiple voices & \ep{Pipeline.\allowbreak{}from\_\allowbreak{}pretrained} (\ep{speaker-\allowbreak{}diarization-\allowbreak{}3.1}) \\ \hline
+OpenAI Whisper (20250625), ``small'' model & Multilingual speech recognition model & Transcribing Urdu digit answers and voice banking commands & \ep{whisper.\allowbreak{}load\_\allowbreak{}model}, \ep{transcribe}, \ep{decode} \\ \hline
+SpeechBrain 0.5.16 & PyTorch speech toolkit & ECAPA-TDNN architecture, with the project's fine-tuned Urdu weights loaded into it & \ep{SpeakerRecognition.\allowbreak{}from\_\allowbreak{}hparams} (\ep{spkrec-\allowbreak{}ecapa-\allowbreak{}voxceleb}), \ep{encode\_\allowbreak{}batch} \\ \hline
+PyTorch / torchaudio 2.1.0 (CPU) & Deep learning and audio processing library & Model execution, resampling, telephone band-pass filters & \ep{torchaudio.\allowbreak{}functional.\allowbreak{}resample}, \ep{highpass\_\allowbreak{}biquad}, \ep{lowpass\_\allowbreak{}biquad} \\ \hline
+Hugging Face Hub 0.22.2 & Model hosting client & Downloading pyannote and SpeechBrain models at image build time & \ep{from\_\allowbreak{}pretrained} with access token \\ \hline
+pydub 0.25.1 and FFmpeg & Audio file handling & Decoding WebM and WAV uploads, building spoken prompts & \ep{AudioSegment.\allowbreak{}from\_\allowbreak{}file}, \ep{export} \\ \hline
+SQLAlchemy 2.0.49, psycopg2 2.9.12 & ORM and PostgreSQL driver & Database models, scoped queries, atomic ledger updates & \ep{declarative\_\allowbreak{}base}, \ep{Session.\allowbreak{}query} \\ \hline
+passlib 1.7.4 (bcrypt) & Password hashing library & Storing and checking agent passwords & \ep{CryptContext} with the bcrypt scheme \\ \hline
+requests 2.33.1 & HTTP client & FinSecure calls to the AwaazOnboard API & \ep{requests.\allowbreak{}post} \\ \hline
+Next.js 16, React 19, Tailwind CSS 4 & Web frontend framework & Enterprise Console and FinSecure Portal & App Router pages, browser \ep{MediaRecorder} \\ \hline
+Docker Compose & Container orchestration & Offline five-service deployment & \ep{docker compose up} \\ \hline
+\end{longtable}
+}
+
+\section{Testing Details}
+
+Testing was carried out at three levels. Unit tests checked the logic of individual functions directly against the project code. A component test ran the real Whisper model through the liveness stage. End-to-end system test cases define how the complete system is checked through its user interfaces.
+
+\subsection{Unit Testing}
+
+Each unit test calls a function from the project code on its own, with chosen inputs, and compares the result with the expected output. The tests cover the input validation, scoring, liveness, challenge, telephone simulation, command understanding, confirmation and ledger logic. All fifteen tests passed, as shown in Table~\ref{tab:unit}. In the table, Urdu inputs are written in Roman script, although the tests used Urdu script.
+
+\begin{longtable}{|L{1.1cm}|L{2.3cm}|L{4.2cm}|L{4.0cm}|L{1.0cm}|}
+\caption{Unit Test Cases for AwaazOnboard and FinSecure}\label{tab:unit}\\
+\hline
+\textbf{Test ID} & \textbf{Test Scenario} & \textbf{Input / Action} & \textbf{Expected Output} & \textbf{Status} \\ \hline
+\endfirsthead
+\hline
+\textbf{Test ID} & \textbf{Test Scenario} & \textbf{Input / Action} & \textbf{Expected Output} & \textbf{Status} \\ \hline
+\endhead
+UT-01 & CNIC validation & ``35202-1234567-1''; then a 5-digit value, a value containing a letter and a 14-digit value & First is normalised to 13 digits; the others are rejected with HTTP 422 & Pass \\ \hline
+UT-02 & Score mapping & Raw cosine values from $-1$ to $1$, including the threshold 0.2393 & The threshold maps to 0.80; values below it map below 0.80; the inverse returns the original cosine & Pass \\ \hline
+UT-03 & Forensic log classification & PASS row and FAIL rows with gatekeeper, liveness and biometric reasons; command and login session IDs & Correct verdict and blocked stage for each; channel detected as command or login & Pass \\ \hline
+UT-04 & Super administrator detection & ``00000-0000000-0'' and ``1111111111111'' & First recognised as super administrator, second not & Pass \\ \hline
+UT-05 & Liveness fuzzy matching & Challenge 4-9-1 answered with 4-9-1, with a replayed ``2-4'', and with 4-9-2 & 100\% pass; 40\% fail; 66.7\% fail & Pass \\ \hline
+UT-06 & Random challenge generation & Generate 5,000 challenges & Always 3 digits; each digit 9.4\% to 10.3\% of draws; 995 of the 1,000 possible sequences seen & Pass \\ \hline
+UT-07 & Spoken prompt & Stitch the prompt for 1-2-3 from the Urdu digit clips & Mono WAV at 8,000~Hz & Pass \\ \hline
+UT-08 & Telephone simulation & Mix of a 100~Hz and a 1~kHz tone passed through the simulator & Output at 8~kHz; the 100~Hz tone is 19.2~dB below the 1~kHz tone; no clipping & Pass \\ \hline
+UT-09 & Command understanding & ``mera balance batao'', ``paanch sau rupay Ali ko bhejo'', ``bees hazaar rupay Usman ko transfer karo'', ``aik lakh rupay bhejo'', ``paise mat bhejo'', ``Ali ko paise bhejo'' & Balance; transfer 500; transfer 20,000; transfer 100,000; negated; amount needed & Pass \\ \hline
+UT-10 & Recipient extraction & ``paanch sau rupay Ali ko bhejo'' & Recipient is Ali & Pass \\ \hline
+UT-11 & Confirmation decision & ``haan confirm karo'', ``Confirm transaction'', ``nahin, confirm mat karo'', an unrelated sentence & Confirm; confirm; cancel (the negation wins); unclear & Pass \\ \hline
+UT-12 & Confirmation token rules & Use a token with another account's CNIC; create a second transfer for the same account; use a token twice & Rejected; first token replaced; second use refused & Pass \\ \hline
+UT-13 & Confirmation expiry & Pending transfer whose expiry time has passed & No longer found & Pass \\ \hline
+UT-14 & Ledger debit and limits & Debit PKR 1,500; then amounts above the balance, above PKR 500,000 and below PKR 1; then an overdraft attempt & Balance reduced by exactly 1,500 with an ``FS'' reference; all others refused; balance unchanged & Pass \\ \hline
+UT-15 & Bank CNIC normalisation & ``11111-1111111-1'' & ``1111111111111'' & Pass \\ \hline
+\end{longtable}
+
+\subsection{Liveness Stage Evaluation}
+
+The liveness stage was also tested with the real Whisper ``small'' model, using the project's own transcription and matching code. Thirty random challenges were generated. For each one, a spoken answer was built from the system's pre-recorded Urdu digit clips at the telephone rate of 8~kHz and then converted to 16~kHz, as the API does with every upload. Each answer was then checked twice:
+\begin{itemize}
+    \item against its own challenge, to measure how often a correct answer is accepted; and
+    \item against a different random challenge, to simulate a recording replayed in response to a new prompt.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Liveness Stage Results (30 challenges, Whisper ``small'', 8~kHz answers)}
+\label{tab:liveness}
+\begin{tabular}{|L{6.2cm}|L{3.2cm}|L{4.2cm}|}
+\hline
+\textbf{Measure} & \textbf{Result} & \textbf{Notes} \\ \hline
+Correct answers accepted & 29 of 30 (96.7\%) & One answer decoded with repeated words \\ \hline
+Replayed answers accepted & 0 of 30 (0\%) & Highest similarity 66.7\%, below the 80\% pass mark \\ \hline
+Transcription time per answer (median) & 2.2 s & 2-core Intel Xeon CPU at 2.1 GHz \\ \hline
+Transcription time (fastest / slowest) & 2.0 s / 10.4 s & The slowest was the failed answer \\ \hline
+One-time model loading at startup & 31 s & Not repeated per request \\ \hline
+\end{tabular}
+\end{table}
+
+The single rejected answer was the challenge 3-3-7. Whisper transcribed it as five digit words that repeated each other, a known repetition failure of the model, and this took much longer than normal. The answer was rejected with a similarity of 25\%. This is a safe failure, since the customer is asked to try again rather than being let in wrongly. No replayed answer came close to passing, which supports the choice of a three-digit challenge with an 80\% threshold. These answers came from a single, clearly recorded voice, so real callers on noisy lines can be expected to see a somewhat lower acceptance rate.
+
+\subsection{System Test Cases}
+
+The following end-to-end test cases check the complete system through its user interfaces. They run with all services started, a logged-in agent and at least one enrolled customer.
+
+\begin{longtable}{|L{1.1cm}|L{2.8cm}|L{4.9cm}|L{4.3cm}|}
+\caption{End-to-End System Test Cases}\label{tab:system_tests}\\
+\hline
+\textbf{Test ID} & \textbf{Scenario} & \textbf{Steps} & \textbf{Expected Result} \\ \hline
+\endfirsthead
+\hline
+\textbf{Test ID} & \textbf{Scenario} & \textbf{Steps} & \textbf{Expected Result} \\ \hline
+\endhead
+ST-01 & Enroll a customer & On the enrollment page, enter a new CNIC and name and record three takes & Success message; the customer appears in the agent's list and the dashboard count rises by one \\ \hline
+ST-02 & Duplicate enrollment & Repeat ST-01 with the same CNIC & ``This customer is already enrolled'' \\ \hline
+ST-03 & Genuine verification & On the authenticate page, enter the CNIC and speak the shown digits as the enrolled customer & Authenticated; user-facing score of at least 0.80; PASS row on the logs page \\ \hline
+ST-04 & Wrong digits (replay) & As the enrolled customer, speak different digits from the ones shown & Rejected with ``Liveness FAIL''; logs show the blocked stage as liveness \\ \hline
+ST-05 & Different speaker & Another person speaks the correct digits & Rejected with ``Biometric FAIL''; score below 0.80 \\ \hline
+ST-06 & Two speakers & Two people speak during the recording & Rejected by the gatekeeper; liveness and biometric shown as skipped \\ \hline
+ST-07 & Silence & Submit a recording with no speech & Rejected by the gatekeeper with ``No human speech detected'' \\ \hline
+ST-08 & Unenrolled CNIC & Start verification for a CNIC with no voiceprint & ``No voice profile found for this CNIC''; no challenge is issued \\ \hline
+ST-09 & FinSecure voice login & Log in to FinSecure by voice with an enrolled CNIC that has a bank account & Dashboard opens with the registered name and balance \\ \hline
+ST-10 & Small transfer & Say ``paanch sau rupay Ali ko bhejo'' & PKR 500 debited at once with a reference number \\ \hline
+ST-11 & High-value transfer & Say ``bees hazaar rupay Ali ko bhejo'', then ``haan confirm karo'' within 120~s & Confirmation requested, then PKR 20,000 debited \\ \hline
+ST-12 & Cancelled transfer & Request a high-value transfer, then say ``nahin, mat karo'' & Transfer cancelled; balance unchanged \\ \hline
+ST-13 & Impostor command & After login, another person speaks a transfer command & Blocked as a biometric mismatch; no money moved \\ \hline
+ST-14 & Agent isolation & Log in as a second agent and open the enrollment and logs pages & None of the first agent's customers or attempts are visible \\ \hline
+ST-15 & Super administrator view & Log in as the super administrator & All customers and attempts are visible \\ \hline
+\end{longtable}
+
+\subsection{Performance Evaluation}
+
+All models are loaded once when the service starts, so a request pays only for inference, not for loading. The time taken by every verification attempt, from receiving the upload to returning the decision, is recorded in milliseconds in the \ep{auth\_\allowbreak{}logs} table and shown on the console's logs page. This gives a running record of real response times on whatever hardware the system is deployed on. The component test above shows that, on a modest 2-core CPU without a GPU, the Whisper liveness stage takes about two seconds per answer. The gatekeeper's early exit means that silent or multi-speaker recordings never reach this stage or the ECAPA-TDNN stage.

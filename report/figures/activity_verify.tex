@@ -1,0 +1,38 @@
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[node distance=5.5mm and 9mm, every node/.style={font=\small}]
+\node[fstart] (s) {Start};
+\node[fproc, below=of s] (r) {Receive \ep{session\_id}, CNIC\\and recording};
+\node[fdec, below=of r] (d0) {Challenge session\\exists?};
+\node[fproc, below=of d0] (c) {Convert to 16 kHz mono WAV};
+\node[fdec, below=of c] (d1) {Gatekeeper: exactly\\one speaker?};
+\node[fproc, below=of d1] (w) {Whisper transcribes digits;\\fuzzy match with challenge};
+\node[fproc, below=of w] (e) {ECAPA-TDNN live embedding;\\best cosine vs.\ clean and\\telephony templates};
+\node[fdec, below=of e] (d2) {liveness $\geq$ 0.80\\AND cosine $\geq$ 0.2393?};
+\node[fok, below left=8mm and -6mm of d2] (ok) {Authenticated: log PASS,\\return scores and name};
+\node[fend, below right=8mm and -6mm of d2] (no) {Rejected: log FAIL with\\liveness and/or biometric\\reason};
+\node[fproc, below=24mm of d2] (cl) {Delete challenge session\\and temporary audio};
+\node[fstart, below=of cl] (end) {End};
+
+\node[fend, right=12mm of d0] (e400) {Return HTTP 400\\``Invalid or expired session''};
+\node[fend, right=12mm of d1] (gk) {Skip Whisper and ECAPA;\\log FAIL ``Gatekeeper\\Rejected''; return\\\texttt{authenticated: false}};
+
+\draw[arr] (s) -- (r);
+\draw[arr] (r) -- (d0);
+\draw[arr] (d0) -- node[right, font=\footnotesize]{yes} (c);
+\draw[arr] (d0) -- node[above, font=\footnotesize]{no} (e400);
+\draw[arr] (c) -- (d1);
+\draw[arr] (d1) -- node[right, font=\footnotesize]{yes} (w);
+\draw[arr] (d1) -- node[above, font=\footnotesize]{no} (gk);
+\draw[arr] (w) -- (e);
+\draw[arr] (e) -- (d2);
+\draw[arr] (d2.west) -| node[above, pos=0.25, font=\footnotesize]{yes} (ok.north);
+\draw[arr] (d2.east) -| node[above, pos=0.25, font=\footnotesize]{no} (no.north);
+\draw[arr] (ok.south) |- (cl.west);
+\draw[arr] (no.south) |- ([yshift=-1.5mm]cl.east);
+\draw[arr] (gk.east) -- ++(4mm,0) |- ([yshift=1.5mm]cl.east);
+\draw[arr] (cl) -- (end);
+\end{tikzpicture}
+\caption{Activity diagram: decision logic of one verification attempt. A gatekeeper rejection stops the pipeline early. Otherwise both checks run and both must pass.}
+\label{fig:activity_verify}
+\end{figure}

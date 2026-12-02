@@ -1,0 +1,54 @@
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[lab/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center},
+  sto/.style={dfdstore, text width=50mm, font=\footnotesize, execute at begin node=\nohyph},
+  pr/.style={dfdproc, text width=29mm}]
+% processes
+\node[pr] (p1) at (5.6,11.2) {\textbf{1.0}\\Manage Agent\\Accounts};
+\node[pr] (p2) at (5.6,8.7) {\textbf{2.0}\\Report Activity\\and Logs};
+\node[pr] (p3) at (5.6,6.2) {\textbf{3.0}\\Enroll Customer\\Voice};
+\node[pr] (p4) at (5.6,3.7) {\textbf{4.0}\\Issue Liveness\\Challenge};
+\node[pr] (p5) at (5.6,1.2) {\textbf{5.0}\\Verify\\Identity};
+% stores
+\node[sto] (d1) at (11.6,11.8) {\textbf{D1}\ \ Users (agents)};
+\node[sto] (d6) at (11.6,10.6) {\textbf{D6}\ \ Agent Sessions (memory)};
+\node[sto] (d2) at (11.6,7.4) {\textbf{D2}\ \ Customers and Enrollments};
+\node[sto] (d3) at (11.6,5.4) {\textbf{D3}\ \ Voiceprint Files};
+\node[sto] (d4) at (11.6,3.0) {\textbf{D4}\ \ Challenge Sessions (memory)};
+\node[sto] (d5) at (11.6,0.6) {\textbf{D5}\ \ Auth and Audit Logs};
+% external entities
+\node[dfdext] (ag) at (0,9.9) {Agent};
+\node[dfdext] (cu) at (0,3.7) {Customer};
+\node[dfdext] (pb) at (0,0.9) {Partner Bank\\System};
+
+% agent flows
+\draw[arr] (ag.north) |- node[lab, pos=0.75]{login details} ([yshift=2mm]p1.west);
+\draw[arr] ([yshift=-3mm]p1.west) -| node[lab, pos=0.3]{session cookie} ([xshift=5mm]ag.north);
+\draw[arr] ([yshift=2mm]ag.east) -- node[lab]{request} ([yshift=3mm]p2.west);
+\draw[arr] ([yshift=-3mm]p2.west) -- node[lab]{scoped stats, logs} ([yshift=-3mm]ag.east -| ag.east);
+\draw[arr] (ag.south) |- node[lab, pos=0.75]{CNIC, name, 3 takes} (p3.west);
+% stores for p1/p2
+\draw[arr] ([yshift=3mm]p1.east) -- node[lab, above]{hashed password} (d1.west);
+\draw[arr] ([yshift=-3mm]p1.east) -- node[lab, below]{session token} (d6.west);
+\draw[arr] ([xshift=-12mm]d6.south) -- node[lab]{agent identity} ([yshift=4mm]p2.east);
+\draw[arr] ([xshift=-14mm]d2.north) -- node[lab, pos=0.35]{owned customers} ([yshift=-1mm]p2.east);
+% p3
+\draw[arr] ([yshift=3mm]p3.east) -- node[lab]{customer + owner} ([yshift=-1mm]d2.west);
+\draw[arr] ([yshift=-3mm]p3.east) -- node[lab]{clean + telephony\\templates} (d3.west);
+% p4
+\draw[arr] ([yshift=-2mm]cu.east) -- node[lab, below]{CNIC (start)} ([yshift=-2mm]p4.west);
+\draw[arr] ([yshift=3mm]p4.west) -- node[lab, above]{3 digits} ([yshift=3mm]cu.east);
+\draw[arr] (p4.east) -- node[lab]{digits by session} ([yshift=1mm]d4.west);
+% p5
+\draw[arr] (cu.south) |- node[lab, pos=0.7]{spoken response} ([yshift=4mm]p5.west);
+\draw[arr] ([yshift=2mm]pb.east) -- node[lab]{CNIC, audio} ([yshift=-1mm]p5.west);
+\draw[arr] ([yshift=-5mm]p5.west) -- node[lab]{decision, scores} ([yshift=-3mm]pb.east);
+\draw[arr] ([yshift=-1mm]d4.west) -- node[lab, sloped]{expected digits} ([yshift=4mm]p5.east);
+\draw[arr] (d3.east) -- ++(0.3,0) |- node[lab, pos=0.75]{templates} ([yshift=1mm]p5.east);
+\draw[arr] ([yshift=-3mm]p5.east) -- node[lab]{PASS / FAIL record} (d5.west);
+\draw[arr] (d5.east) -- ++(0.6,0) |- node[lab, pos=0.25, rotate=90]{attempt records} ([yshift=-5mm]p2.east);
+\end{tikzpicture}}
+\caption{Data Flow Diagram (Level 1) showing the five main processes of the platform and the data stores they read and write.}
+\label{fig:dfd1}
+\end{figure}
