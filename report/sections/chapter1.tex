@@ -50,7 +50,7 @@ This project builds a complete voice verification platform and a demonstration b
 \begin{itemize}
     \item \textbf{What the project covers:}
     \begin{itemize}
-        \item \textbf{Biometric core:} an ECAPA-TDNN speaker embedding model fine-tuned for Urdu speech with a triplet loss~\cite{schroff2015facenet}, used with a multi-template enrollment that stores a clean template and a simulated telephone-channel template for each customer. This reduces the domain mismatch between enrollment and live calls.
+        \item \textbf{Biometric core:} an ECAPA-TDNN speaker embedding model fine-tuned for Urdu speech with a triplet loss~\cite{schroff2015facenet} (equal error rate 9.37\% on telephone audio), used with a multi-template enrollment that stores a clean template and a simulated telephone-channel template for each customer. This reduces the domain mismatch between enrollment and live calls.
         \item \textbf{Active security layers:} a gatekeeper that uses pyannote speaker diarization~\cite{bredin2020pyannote, plaquet2023powerset} to reject recordings with no speech or more than one speaker. It is followed by a liveness check that asks for three random Urdu digits and confirms them with OpenAI's Whisper model~\cite{radford2023whisper}.
         \item \textbf{Telephony simulation:} a software simulator that resamples audio to 8~kHz, applies a 300 to 3,400~Hz band-pass filter and adds noise at 15~dB signal-to-noise ratio.
         \item \textbf{Identity platform:} a FastAPI~\cite{fastapi} backend with agent sign-up and login, customer enrollment, verification, continuous (step-up) verification, role-based access control and a forensic log of every attempt.
@@ -123,18 +123,45 @@ A mock bank that shows how a partner institution uses AwaazOnboard.
 
 \section{Work Division}
 
-The work was shared among the team members, combining Computer Science and Financial Technology skills, as shown in Table~\ref{tab:work_division}.
+The team combines Computer Science and Financial Technology members. The two Computer Science members built the system, and the two Financial Technology members worked on the business, regulatory and user-journey side. Table~\ref{tab:work_division} gives each member's responsibilities.
 
 \begin{table}[H]
 \centering
 \caption{Project Work Division}
 \label{tab:work_division}
-\begin{tabular}{|L{3.2cm}|L{10.6cm}|}
+\begin{tabular}{|L{3.4cm}|L{10.4cm}|}
 \hline
 \textbf{Team Member} & \textbf{Assigned Responsibilities} \\ \hline
-Haseeb Sultan & Core system architecture, backend AI pipeline (pyannote, Whisper, ECAPA-TDNN), verification and decision logic, FastAPI development, FinSecure banking backend and Docker deployment. \\ \hline
-Tooba & Frontend development, enterprise console UI/UX, API response visualisation and user interface integration. \\ \hline
-Zainab Tahir & Product UX, persona mapping, IVR script flow and functional feature backlog management. \\ \hline
-Fawad Liaqat & Business architecture, regulatory mapping (SBP mandates), market sizing and unit economics. \\ \hline
+Haseeb Sultan \newline 22I-0874 (CS) & System architecture; telephony simulator; ECAPA-TDNN baseline, fine-tuning and evaluation; security gatekeeper; active liveness module; decision and scoring engine; FastAPI backend, database, authentication and access control; forensic logging; FinSecure banking backend and portal; Docker deployment; testing. \\ \hline
+Tooba \newline 22I-1357 (CS) & Frontend development of the enterprise console: user interface and user experience, console pages, and display of API responses and verification results. \\ \hline
+Zainab Tahir \newline 22I-9848 (FT) & Product UX, persona mapping, IVR script flow and functional feature backlog management. \\ \hline
+Fawad Liaqat \newline 22I-2743 (FT) & Business architecture, regulatory mapping (SBP mandates), market sizing and unit economics. \\ \hline
 \end{tabular}
 \end{table}
+
+\subsection{Iteration Plan}
+
+Development ran in six iterations across the two semesters of the project: three in FYP-I and three in FYP-II, with a break over the summer. Table~\ref{tab:iterations} maps each iteration to its time frame, the modules worked on and the responsible Computer Science member. Figure~\ref{fig:gantt} shows the same plan as a Gantt chart.
+
+\begin{longtable}{|L{1.6cm}|L{2.5cm}|L{6.7cm}|L{2.2cm}|}
+\caption{Iteration-wise Work Division}\label{tab:iterations}\\
+\hline
+\textbf{Iteration} & \textbf{Time Frame} & \textbf{Tasks / Modules} & \textbf{Member} \\ \hline
+\endfirsthead
+\hline
+\textbf{Iteration} & \textbf{Time Frame} & \textbf{Tasks / Modules} & \textbf{Member} \\ \hline
+\endhead
+\multicolumn{4}{|l|}{\textbf{FYP-I}} \\ \hline
+1 & Jan -- mid Feb 2026 & Requirements, literature review and proposal; set up and test the pretrained ECAPA-TDNN model & Haseeb \\ \hline
+2 & mid Feb -- mid Mar 2026 & Telephony simulator; baseline evaluation on Urdu telephony audio; training data preparation; triplet-loss fine-tuning and multi-template enrollment (Module 3); mid evaluation & Haseeb \\ \hline
+3 & mid Mar -- May 2026 & Security gatekeeper (Module 1); active liveness with Whisper (Module 2); decision engine (Module 4); FastAPI backend, database and authentication (Module 5); FYP-I report & Haseeb \\ \cline{3-4}
+ & & First web frontend and display of API responses (Module 6) & Tooba \\ \hline
+\multicolumn{4}{|l|}{\textbf{FYP-II}} \\ \hline
+4 & Aug -- mid Sep 2026 & Enterprise console rebuilt in Next.js: dashboard, enrollment, verification and logs pages (Module 6) & Tooba \\ \cline{3-4}
+ & & Frontend--backend integration, CNIC schema, backend hardening & Haseeb \\ \hline
+5 & mid Sep -- mid Oct 2026 & Access control and scoped telemetry, forensic logs, database fallback (Module 5); FinSecure banking backend and portal (Module 7); Docker deployment & Haseeb \\ \cline{3-4}
+ & & Console updates for the forensic logs and settings pages (Module 6) & Tooba \\ \hline
+6 & mid Oct -- 2 Dec 2026 & Testing and evaluation, fixes, documentation and final report & Haseeb \\ \hline
+\end{longtable}
+
+\input{figures/gantt}
