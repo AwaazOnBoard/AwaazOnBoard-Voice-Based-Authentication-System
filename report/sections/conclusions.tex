@@ -28,7 +28,7 @@ The current system is a working prototype, and several limits should be understo
     \item \textbf{Some routes trust client-supplied identifiers.} The read paths for dashboards and logs take the user's identity from the session, but some profile, enrollment ownership and deletion routes still accept an identifier sent by the browser. These routes should be moved to session-based identity.
     \item \textbf{No challenge on banking commands.} Continuous verification checks the voice of every command but does not ask for a fresh challenge, so a recording of the owner saying a small command could be replayed. The spoken confirmation limits this risk for large transfers.
     \item \textbf{Demonstration elements.} The public partner endpoint on the API page returns a simulated response, partner API keys are not yet issued, the FinSecure password tab is a demonstration only, and part of the transaction history shown in the portal is sample data.
-    \item \textbf{Deepfake detector not yet deployed.} The detector was evaluated offline only. It was tested against one modern cloning tool and simulated telephone audio, and the second model lost some accuracy on clean VITS fakes. Its threshold and processing time on the CPU deployment are still to be settled (Section~\ref{sec:df_integration}).
+    \item \textbf{Deepfake detector in monitor mode only.} The detector runs in the live service but, by default, only records its score, because its threshold has not yet been calibrated for real calls. It was tested against one modern cloning tool and simulated telephone audio, and the second model lost some accuracy on clean VITS fakes (Section~\ref{sec:df_integration}).
     \item \textbf{Single-instance processing.} Model inference runs inside the web server's request handlers, so one instance effectively processes verification requests one at a time.
 \end{itemize}
 
@@ -37,7 +37,7 @@ The current system is a working prototype, and several limits should be understo
 The next steps focus on moving from a strong prototype to a service that could be piloted with a real institution:
 
 \begin{itemize}
-    \item \textbf{Deepfake detector integration:} add the detector after the gatekeeper, first in a monitor mode that only records its score, then as a blocking stage once its threshold has been calibrated on real call recordings and its CPU processing time has been measured.
+    \item \textbf{Deepfake detector enforcement:} calibrate the threshold on the CAL-OSC set and on real recordings collected in monitor mode, then switch the detector to enforce mode so that suspected clones are blocked.
     \item \textbf{Broader deepfake testing:} complete the planned test with clones from an unseen cloning tool, add more cloning tools to training, and test real mobile codecs.
     \item \textbf{Real telephony integration:} connect the pipeline to an IVR or SIP system (for example, Asterisk) so customers can be verified on actual calls, and test it on real network codecs such as AMR and GSM.
     \item \textbf{Large-scale evaluation:} collect consented recordings from many Urdu speakers over different networks and handsets, then report equal error, false acceptance and false rejection rates for each channel type.

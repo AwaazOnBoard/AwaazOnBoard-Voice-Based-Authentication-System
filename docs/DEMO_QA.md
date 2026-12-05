@@ -70,3 +70,13 @@ models are a possible later comparison, not the first thing to build.
 - **What we would do next:** train on clones from a modern generator with new speakers and test on a second, different generator.
 **Honest limits:** one clone generator, 18 test speakers, simulated phone channels, margin of error about ±4–5 points.
 
+
+## Q4. Is the detector actually running in the system, and why doesn't it block anything?
+
+**Short answer:** yes. The second model (ft2) runs in the live service after the Gatekeeper, for both the login check and every banking command. By default it is in **monitor mode**: it scores every attempt, saves the score, and shows it in the console's forensic panel, but it does not change the decision.
+
+- **Why not block:** at the threshold chosen on the development set, ft2 rejects about 24 % of real Common Voice clips on telephone audio. Blocking with that threshold would lock out many real customers. The threshold must first be calibrated on the separate calibration set (CAL-OSC) and then checked on real recordings collected in monitor mode.
+- **Can it block?** Yes: setting `AWAAZ_SPOOF_MODE=enforce` makes a low score reject the attempt with "Deepfake Suspected", before the digit challenge and voice match run.
+- **Why after the Gatekeeper:** the detector scores silence and plain noise as "real", so the Gatekeeper's no-speech check must come first.
+- **Cost:** on a 2-core test CPU, about 0.7 s per attempt, about 5 s to load at startup, about 2.4 GB of memory at peak. Only one 4-second window is scored, so long recordings cost the same.
+- **Safety of the integration:** if the model file is missing, the detector switches itself off and the system runs exactly as before.

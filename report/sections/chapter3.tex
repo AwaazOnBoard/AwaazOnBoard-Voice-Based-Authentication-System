@@ -45,7 +45,7 @@ When a verification request arrives at \ep{/\allowbreak{}authenticate/\allowbrea
 
 If the gatekeeper passes, both the liveness check and the voice match run, and the decision requires both to pass. Running both, even when liveness has already failed, is deliberate. The log then shows whether a rejected attempt had the right voice with the wrong digits, which points to a replayed recording, or the right digits with the wrong voice, which points to an impostor. After the decision, the API deletes the challenge session, writes the log entries and removes the temporary audio files.
 
-The continuous mode (\ep{/\allowbreak{}authenticate/\allowbreak{}continuous}) reuses the gatekeeper and the voice match but skips the digit challenge, because it checks free speech such as a banking command. FinSecure calls it for every command, so the identity of the speaker is confirmed again each time money could move, not just at login. The deepfake detector developed in Chapter~\ref{chap:deepfake} is designed to slot in directly after the gatekeeper in both modes.
+The continuous mode (\ep{/\allowbreak{}authenticate/\allowbreak{}continuous}) reuses the gatekeeper and the voice match but skips the digit challenge, because it checks free speech such as a banking command. FinSecure calls it for every command, so the identity of the speaker is confirmed again each time money could move, not just at login. The deepfake detector developed in Chapter~\ref{chap:deepfake} runs directly after the gatekeeper in both modes. By default it only records its score (Section~\ref{sec:df_integration}).
 
 \subsection{Deployment View}
 
@@ -109,6 +109,7 @@ Table~\ref{tab:storage} lists every place where the system keeps data.
 \ep{customer\_\allowbreak{}enrollments} & PostgreSQL & One row per enrolled customer: path to the voiceprint file, embedding size (192) and status. \\ \hline
 \ep{enrollments} & PostgreSQL & Optional voice enrollment of agents themselves (from the settings page). \\ \hline
 \ep{auth\_\allowbreak{}logs} & PostgreSQL & One row per verification attempt: session ID, CNIC, PASS or FAIL, liveness score, match score, failure reason, latency in milliseconds and timestamp. This table drives the dashboard and the logs page. \\ \hline
+\ep{spoof\_\allowbreak{}logs} & PostgreSQL & One row per attempt scored by the deepfake detector: session ID, CNIC, check type, mode, score, threshold, verdict, whether it blocked, and processing time. Linked to \ep{auth\_\allowbreak{}logs} by session ID. \\ \hline
 \ep{audit\_\allowbreak{}logs} & PostgreSQL & Older, more detailed trail kept for staff accounts: expected digits, transcribed text, liveness flag, raw score and a status such as GRANTED or DENIED\_LIVENESS. \\ \hline
 \ep{enterprise\_\allowbreak{}apis} & PostgreSQL & Table reserved for partner API keys and webhooks (not yet used by any endpoint). \\ \hline
 Voiceprint files & Disk volume & \ep{\{cnic\}\_baseline.pt}, a PyTorch file holding the clean and telephony 192-dimensional vectors. \\ \hline
@@ -133,6 +134,7 @@ The domain model connects the requirements to the software by showing the main e
     \item \textbf{Voiceprint:} the file holding the clean and telephony templates (two 192-dimensional vectors).
     \item \textbf{ChallengeSession:} a short-lived, in-memory pair of session ID and three expected digits.
     \item \textbf{AuthLog:} the outcome of one verification attempt, with its scores, reason and latency.
+    \item \textbf{SpoofLog:} the deepfake detector's score and verdict for one attempt, linked to its AuthLog entry.
     \item \textbf{AuditLog:} an older, more detailed record kept for staff accounts, including the expected and transcribed digits.
     \item \textbf{Account} and \textbf{Transaction} (FinSecure): a bank account with a balance, and the voice transfers made from it.
     \item \textbf{PendingTransfer} (FinSecure): an in-memory, one-time confirmation for a high-value transfer.

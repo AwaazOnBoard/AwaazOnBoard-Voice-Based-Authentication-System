@@ -64,7 +64,7 @@ This project builds a complete voice verification platform and a demonstration b
         \item \textbf{Live telephone network integration:} connecting to SIP trunks, PBX switches or a real IVR is out of scope. Audio is captured through the browser microphone, and telephone conditions are simulated in software.
         \item \textbf{Real banking:} FinSecure uses a local ledger with demonstration accounts. It is not connected to any core banking system or payment network such as Raast.
         \item \textbf{Production hardening:} HTTPS termination, managed secrets, a shared session store and certification against State Bank of Pakistan requirements are left for a production deployment.
-        \item \textbf{Deepfake detector in the live pipeline:} the detector is trained and evaluated, but connecting it to the live verification service is left for future work.
+        \item \textbf{Blocking deepfakes by default:} the detector is connected to the live service in a monitor mode that records its score. Making it block attempts by default needs a threshold calibrated on real call recordings, which is left for future work.
         \item \textbf{Other languages:} the liveness challenge and the voice assistant are built for Urdu (with some English phrases). Other regional languages are not supported.
     \end{itemize}
 \end{itemize}
@@ -124,10 +124,11 @@ A mock bank that shows how a partner institution uses AwaazOnboard.
 \end{enumerate}
 
 \subsection{Deepfake Detection Module}
-A research module that detects synthetic (cloned) speech, planned as an extra stage after the gatekeeper.
+A module that detects synthetic (cloned) speech, added as an extra stage after the gatekeeper.
 \begin{enumerate}
     \item Fine-tunes the XLSR-SLS detector on Urdu real and fake speech, with the same channel effects applied to both classes so telephone audio is not mistaken for fake.
     \item Evaluates it on frozen, speaker-disjoint test sets of older text-to-speech fakes and modern voice clones, in clean and telephone conditions.
+    \item Runs the chosen model in the live service, by default in a monitor mode that records a score for every attempt without changing the decision.
 \end{enumerate}
 
 \section{Work Division}

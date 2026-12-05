@@ -23,7 +23,7 @@ import {
 /* ── Types ─────────────────────────────────────────────────── */
 
 type Verdict = "PASS" | "BLOCKED_BIOMETRIC" | "BLOCKED_LIVENESS" | "FAIL";
-type Stage = "gatekeeper" | "liveness" | "biometric";
+type Stage = "gatekeeper" | "deepfake" | "liveness" | "biometric";
 type Channel = "login" | "command";
 
 interface AuthLogEntry {
@@ -42,6 +42,8 @@ interface AuthLogEntry {
   failure_reason: string | null;
   latency_ms: number | null;
   timestamp: string | null;
+  spoof_score?: number | null; // deepfake detector log-odds (> threshold = real); null = not scored
+  spoof_verdict?: string | null; // real | suspected_fake | error
 }
 
 const DEFAULT_THRESHOLD = 0.2393;
@@ -87,7 +89,7 @@ function verdictOf(log: AuthLogEntry): Verdict {
   if (log.verdict) return log.verdict;
   if (log.status?.toUpperCase() === "PASS") return "PASS";
   const r = (log.failure_reason ?? "").toLowerCase();
-  if (/gatekeeper|replay|speaker|silence|liveness|digits/.test(r)) return "BLOCKED_LIVENESS";
+  if (/gatekeeper|replay|speaker|silence|liveness|digits|deepfake/.test(r)) return "BLOCKED_LIVENESS";
   if (/biometric|mismatch/.test(r)) return "BLOCKED_BIOMETRIC";
   return "FAIL";
 }
@@ -168,9 +170,16 @@ function pipelineStages(log: AuthLogEntry, verdict: Verdict): { name: string; en
   const stage = log.blocked_stage ?? (verdict === "BLOCKED_BIOMETRIC" ? "biometric" : verdict === "BLOCKED_LIVENESS" ? "gatekeeper" : null);
 
   const gatekeeper: StageState = stage === "gatekeeper" ? "fail" : "pass";
-  const liveness: StageState = command ? "n/a" : stage === "gatekeeper" ? "skipped" : stage === "liveness" ? "fail" : "pass";
+  const liveness: StageState = command ? "n/a" : stage === "gatekeeper" || stage === "deepfake" ? "skipped" : stage === "liveness" ? "fail" : "pass";
+  const deepfake: StageState =
+    stage === "gatekeeper" ? "skipped" : stage === "deepfake" ? "fail" : log.spoof_score == null ? "n/a" : log.spoof_verdict === "real" ? "pass" : "fail";
+  const deepfakeNote =
+    log.spoof_score == null
+      ? "Not scored (detector off or not reached)"
+      : `Score ${log.spoof_score.toFixed(2)} · ${log.spoof_verdict === "real" ? "looks real" : "suspected synthetic"}${stage === "deepfake" ? " · blocked" : " · monitor only"}`;
   return [
     { name: "Gatekeeper", engine: "pyannote diarization", state: gatekeeper, note: gatekeeper === "fail" ? "Multi-speaker / replay / no-speech screen" : "Single live speaker" },
+    { name: "Deepfake detector", engine: "XLSR-SLS anti-spoofing", state: deepfake, note: deepfakeNote },
     { name: "Active liveness", engine: "Whisper ASR challenge", state: liveness, note: command ? "Not used for per-command re-auth" : `Challenge score ${pct(log.liveness_score)}` },
     { name: "Voiceprint match", engine: "ECAPA-TDNN cosine", state: bioState, note: sim == null ? "Not reached" : `${sim.toFixed(4)} vs ${t.toFixed(4)}` },
   ];
@@ -205,7 +214,7 @@ function DetailPanel({ log, verdict }: { log: AuthLogEntry; verdict: Verdict }) 
         {/* Pipeline trace */}
         <section>
           <h4 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Pipeline trace</h4>
-          <ol className="grid gap-2 sm:grid-cols-3">
+          <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {stages.map((s, i) => (
               <li key={s.name} className={`rounded-md border bg-neutral-900/60 px-3 py-2 ${STAGE_STYLE[s.state]}`}>
                 <div className="flex items-center justify-between gap-2">

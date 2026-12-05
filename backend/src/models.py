@@ -199,3 +199,25 @@ class AuthLog(Base):
     failure_reason = Column(String, nullable=True)                   # None on PASS
     latency_ms = Column(Integer, nullable=False)                     # End-to-end request duration
     timestamp = Column(DateTime(timezone=True), default=func.now(), server_default=func.now())
+
+# ═══════════════════════════════════════════════════════════════
+# SPOOF LOG — Deepfake-detector score per verification attempt
+# Separate table (not new AuthLog columns) so existing databases pick it up via create_all
+# without a migration. Joined to AuthLog on session_id.
+# ═══════════════════════════════════════════════════════════════
+
+class SpoofLog(Base):
+    __tablename__ = "spoof_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(String, index=True, nullable=False)          # == AuthLog.session_id
+    cnic = Column(String, nullable=False, index=True)
+    endpoint = Column(String(20), nullable=False)                    # verify | continuous
+    mode = Column(String(10), nullable=False)                        # monitor | enforce
+    score = Column(Float, nullable=True)                             # log-odds real-vs-fake (> threshold = real)
+    threshold = Column(Float, nullable=False)
+    verdict = Column(String(20), nullable=False)                     # real | suspected_fake | error
+    blocked = Column(Boolean, nullable=False, default=False)
+    model = Column(String(40), nullable=False)
+    latency_ms = Column(Integer, nullable=True)
+    timestamp = Column(DateTime(timezone=True), default=func.now(), server_default=func.now())

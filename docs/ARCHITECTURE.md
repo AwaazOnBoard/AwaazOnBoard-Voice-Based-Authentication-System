@@ -90,8 +90,8 @@ CORS: `allow_origins=["*"]` with credentials.
 | GET `/me` (= `get_current_user`) | cookie | session → user dict; 401 if none |
 | POST `/logout` | cookie | drop session, clear cookie |
 | POST `/authenticate/challenge` | – | new `session_id` + 3 random digits in `active_sessions` |
-| POST `/authenticate/verify` | – | **main pipeline** (see §5.2). Form: `session_id, user_id, voice, sandbox` |
-| POST `/authenticate/continuous` | – | Gatekeeper + ECAPA on free speech, no challenge (bank step-up) |
+| POST `/authenticate/verify` | – | **main pipeline** (see §5.2). Form: `session_id, user_id, voice, sandbox`. Response includes `spoof_check` (deepfake detector, after the Gatekeeper) |
+| POST `/authenticate/continuous` | – | Gatekeeper → deepfake detector → ECAPA on free speech, no challenge (bank step-up); response includes `spoof_check` |
 | GET `/authenticate/sessions?user_id=` | ⚠ | recent `AuditLog` rows (dashboard "recent sessions") |
 | GET `/enrollments` | 🔒 | scoped customer enrollments table |
 | GET `/stats/enrollments` | 🔒 | scoped count |
@@ -116,8 +116,11 @@ Exposes `Base`, `engine`, `SessionLocal`, `get_db`.
 | `customers` | `customer_id` (= CNIC) | full_name, phone, operator, imei, **admin_user_id → users (SET NULL)** = owning agent |
 | `customer_enrollments` | id | customer_id → customers (unique, CASCADE), template_uri, status |
 | `auth_logs` | id | session_id, cnic (**no FK**), status PASS/FAIL, liveness_score, match_confidence (UX), failure_reason, latency_ms, timestamp |
+| `spoof_logs` | id | session_id (= auth_logs.session_id, no FK), cnic, endpoint verify/continuous, mode monitor/enforce, score (log-odds), threshold, verdict real/suspected_fake/error, blocked, model, latency_ms, timestamp. New table (create_all adds it, no migration). `/logs` adds `spoof_score`, `spoof_verdict` |
 
 ### 2.4 `src/verification/` — ML modules (loaded once at startup)
+
+**Deepfake detector (added 2026-12-05):** `spoof_detector.py` (`SpoofDetector`, preprocessing identical to the frozen eval: 7 kHz low-pass → trim → peak 0.95 → first 64,600 samples) + `xlsr_sls.py` (vendored copy of `deepfake/model/xlsr_sls.py`; keep identical). Checkpoint `models/deepfake_xlsr_sls_ft2.pt` (= Drive `checkpoints/ft2/ft2_best.pt`, git-ignored, ~0.7 GB). Env: `AWAAZ_SPOOF_MODE` = off | monitor (default) | enforce; `AWAAZ_SPOOF_THRESHOLD` (default −0.8783 = ft2 dev:e2 EER τ); `AWAAZ_SPOOF_CKPT`. Missing checkpoint / `transformers` → detector disables itself, API unchanged. Enforce rejects with reason "Deepfake Suspected" (`_classify_auth_log` → BLOCKED_LIVENESS, stage `deepfake`). Cost (2-core test VM, torch 2.1 CPU): load ~5 s, peak RAM ~2.4 GB, ~0.7 s per attempt.
 | File | Class · methods | Notes |
 |---|---|---|
 | `gatekeeper.py` | `SecurityGatekeeper(hf_token)` · `check_audio_security(path) -> (bool, msg)` | pyannote/speaker-diarization-3.1. Pads clips to 3 s. 0 speakers → reject, >1 → reject (coercion). Fails closed if the pipeline didn't load |

@@ -3,11 +3,11 @@
 
 The verification pipeline described so far checks three things: that exactly one person is speaking, that the person can answer a random digit challenge, and that the voice matches the enrolled voiceprint. None of these checks asks whether the voice is a real human voice at all. Modern voice-cloning software can copy a person's voice from a few seconds of audio and make it say any text, including a fresh set of digits. A clone of an enrolled customer could therefore pass the gatekeeper, the liveness check and the voice match. This chapter describes the work done in the final phase to detect such fake (``deepfake'') speech in Urdu and on telephone audio. It covers the threat, the detector, the data, the evaluation rules, two training rounds and their results, and the limits of what was achieved.
 
-\section{Threat and Planned Position in the Pipeline}
+\section{Threat and Position in the Pipeline}
 
 The attacker in this chapter has a short recording of an enrolled customer (from a voice note or a phone call) and a voice-cloning tool. When the system shows the three digits, the attacker types them into the tool and plays the cloned answer into the call. The answer contains the right digits, comes from a single ``speaker'' and sounds like the customer, so the existing stages accept it.
 
-A separate detector is needed that judges whether a recording is \textit{bona fide} (real human speech) or \textit{spoofed} (synthetic). The detector is designed to sit directly after the gatekeeper, as shown in Figure~\ref{fig:spoof_pipeline}. It must come after the gatekeeper because, as found during testing, the detector scores silence and plain noise as ``real''. The gatekeeper's no-speech check must therefore run first. The detector has been trained and evaluated as a research module. It is not yet connected to the live service (Section~\ref{sec:df_integration}).
+A separate detector is needed that judges whether a recording is \textit{bona fide} (real human speech) or \textit{spoofed} (synthetic). The detector sits directly after the gatekeeper, as shown in Figure~\ref{fig:spoof_pipeline}. It must come after the gatekeeper because, as found during testing, the detector scores silence and plain noise as ``real''. The gatekeeper's no-speech check must therefore run first. The detector was first trained and evaluated as a research module, and the second model (ft2) is now connected to the live service in a monitor mode (Section~\ref{sec:df_integration}).
 
 \begin{figure}[!htbp]
 \centering
@@ -16,14 +16,14 @@ A separate detector is needed that judges whether a recording is \textit{bona fi
   stage/.style={box, text width=24mm, minimum height=12mm},
   newst/.style={box, fill=warnfill, dashed, text width=24mm, minimum height=12mm}]
 \node[stage] (g) {Gatekeeper\\(one speaker)};
-\node[newst, right=of g] (d) {Deepfake\\detector\\(planned)};
+\node[newst, right=of g] (d) {Deepfake\\detector\\(monitor mode)};
 \node[stage, right=of d] (l) {Liveness\\(digit challenge)};
 \node[stage, right=of l] (e) {Voice match\\(ECAPA-TDNN)};
 \node[font=\small, left=5mm of g] (in) {Call audio};
 \node[font=\small, right=5mm of e] (out) {Decision};
 \draw[arr] (in) -- (g); \draw[arr] (g) -- (d); \draw[arr] (d) -- (l); \draw[arr] (l) -- (e); \draw[arr] (e) -- (out);
 \end{tikzpicture}}
-\caption{Planned position of the deepfake detector in the verification pipeline (dashed: designed and evaluated, not yet deployed).}
+\caption{Position of the deepfake detector in the verification pipeline (dashed: deployed in monitor mode, so it records a score but blocks only when switched to enforce mode).}
 \label{fig:spoof_pipeline}
 \end{figure}
 
@@ -241,7 +241,7 @@ In short, training with modern clones fixed the main failure of ft1, at the cost
     \item \textbf{Few test speakers.} 5 LUMS and 18 Common Voice test speakers give wide confidence intervals, about $\pm$4--5 EER points for 206 clips per class.
     \item \textbf{Different sources for real and fake.} Common Voice clips are short, noisy crowd recordings, while LUMS clips are long and studio-clean. Shortcuts remain possible even after the fixes: for example, the noise under the speech itself is not reproduced in the clones.
     \item \textbf{Threshold.} A single threshold does not fit every channel. At the development threshold, ft2 wrongly rejects 24\% of real Common Voice clips on telephone audio, so the deployed threshold must be calibrated on in-domain recordings.
-    \item \textbf{Size and speed.} At 340.8 million parameters (about 0.7~GB at half precision), the detector's processing time on the CPU-only deployment has not yet been measured.
+    \item \textbf{Size and speed.} The detector has 340.8 million parameters. Its cost was measured on a 2-core test machine, not on the evaluation computer (Section~\ref{sec:df_integration}), and will differ on other hardware.
     \item \textbf{Schedule.} ft2 trained for only 6 epochs and was still improving.
 \end{itemize}
 
@@ -252,4 +252,24 @@ The real voices come from Common Voice, whose contributors released their record
 \section{Integration Status}
 \label{sec:df_integration}
 
-The detector is not yet part of the live AwaazOnboard service. It was trained and evaluated in a separate pipeline (Google Colab and Google Drive), with resumable training, hash-checked test sets and a full run log. Three things are needed before integration: measuring its processing time on the CPU deployment, calibrating its threshold on real recordings from the call channel, and deciding between ft1 and ft2. The planned first step is a \textbf{monitor mode}. The detector runs after the gatekeeper, and its score is shown in the forensic logs without blocking anyone. Once the threshold is calibrated, it becomes a blocking stage, as in Figure~\ref{fig:spoof_pipeline}.
+The detector was trained and evaluated in a separate pipeline (Google Colab and Google Drive), with resumable training, hash-checked test sets and a full run log. The second model, ft2, has since been connected to the live AwaazOnboard service. It was chosen over ft1 because, on telephone audio (E2 and E3), it is as good or better on the LUMS fakes and far better on modern clones (Table~\ref{tab:ft2}).
+
+\subsection{How It Runs in the Service}
+
+The detector runs in both checks: the login check with the digit challenge (\ep{/\allowbreak{}authenticate/\allowbreak{}verify}) and the per-command check (\ep{/\allowbreak{}authenticate/\allowbreak{}continuous}). In both, it runs right after the gatekeeper has confirmed one live speaker and before the digit challenge and voice match. The recording is prepared with the same steps as in the evaluation (7~kHz low-pass filter, silence trimming, peak normalisation and one fixed window of about 4 seconds), so the deployed scores are on the same scale as the reported ones. The detector has three modes, set in the service's configuration:
+
+\begin{itemize}
+    \item \textbf{Off:} the detector is not loaded.
+    \item \textbf{Monitor (default):} every attempt is scored. The score and its verdict are returned with the result and saved in a new \ep{spoof\_\allowbreak{}logs} table, and the console's forensic panel shows them as a fourth stage. The decision is not changed.
+    \item \textbf{Enforce:} an attempt whose score is at or below the threshold is rejected with the reason ``Deepfake Suspected'', and the liveness and voice-match stages are skipped.
+\end{itemize}
+
+If the model file or its library is missing, the detector switches itself off and the service runs exactly as before, so the integration cannot stop the rest of the system from working.
+
+\subsection{Cost on the CPU}
+
+The cost was measured with the same library versions as the backend (PyTorch 2.1 on the CPU) on a 2-core 2.3~GHz test machine. Loading the model at startup took about 5 seconds and needed about 2.4~GB of memory at its peak. Scoring one attempt took about 0.7 seconds after the first call (the first call took about 1.1 seconds). Because only one fixed window is scored, the time does not grow with the length of the recording. This adds well under a second to each attempt, which is small next to the several seconds the speech-recognition step already takes on the CPU.
+
+\subsection{Why Monitor Mode First}
+
+The threshold is the open problem. At the development threshold, ft2 wrongly rejects about 24\% of the real Common Voice clips on telephone audio. Blocking with that threshold would lock out many genuine customers, so the service starts in monitor mode. The next steps are to choose a threshold on the separate calibration set of Common Voice speakers kept for this purpose (CAL-OSC), then to check it on real recordings collected in monitor mode from consenting users, and only then to switch to enforce mode.

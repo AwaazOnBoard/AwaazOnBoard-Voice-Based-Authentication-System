@@ -35,6 +35,7 @@ backend/                Awaaz API (port 8000)
   src/verification/     gatekeeper, digit_asr, liveness_validator, ecapa_engine, enrollment, challenge_generator
   src/audio/simulator.py  TelephonySimulator (8 kHz, 300–3400 Hz band-pass, noise) used at enrollment
   models/best_urdu_triplet_ecapa.pth   fine-tuned ECAPA weights (git-ignored, ~83 MB)
+  models/deepfake_xlsr_sls_ft2.pt      deepfake detector (git-ignored, ~0.7 GB; optional: detector self-disables if absent)
   data/audio_digits/0-9.wav            Urdu digit prompts (git-ignored)
   data/enrollments/{cnic}_baseline.pt  voiceprint templates (biometric data, git-ignored)
   alembic/              migrations, STALE (startup uses create_all instead)
@@ -87,6 +88,7 @@ cd bank-frontend && npm install && npm run dev -- -p 3001
   `AuditLog` is the older detailed trail.
 - Score shown to users = "UX score" (match 0.80–1.0, non-match 0–0.79). Raw cosine is `raw_similarity`.
   `_raw_cosine_from_confidence` inverts the mapping.
+- Deepfake detector runs after the Gatekeeper (it scores silence as real). `AWAAZ_SPOOF_MODE` off | monitor (default, never changes the decision) | enforce. `backend/src/verification/xlsr_sls.py` is a vendored copy of `deepfake/model/xlsr_sls.py`: keep them identical.
 - Whisper size must stay `"small"` in three places: main.py, bank_main.py `WHISPER_MODEL_SIZE`, prefetch_models.py.
 - User's standing preference (from earlier sessions): minimal, low-risk edits, and don't touch files
   outside the task's scope.

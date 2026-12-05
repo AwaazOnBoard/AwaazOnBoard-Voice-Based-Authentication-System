@@ -63,6 +63,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · Markers = files in `Awa
 
 **P6 · Final evaluation** on the *same* frozen sets/script → final table §11
 **P7 · Integration** (`backend/src/verification/spoof_detector.py`, routes, AuthLog reason, forensics UI, Docker prefetch)
+- [x] P7.1 DONE 2026-12-05: ft2 wired in monitor mode (see run log + ARCHITECTURE §2.4). Checkpoint copied to `backend/models/deepfake_xlsr_sls_ft2.pt` by the user (manual). No Docker prefetch needed (config built in code; checkpoint ships via `COPY . .` like the ECAPA weights)
+- [ ] P7.2 Calibrate τ on CAL-OSC (`evaluate.py --run ft2_cal --sets dev:e2,calosc:e1,calosc:e2,calosc:e3 --allow-cpu` with ft2's `scores_dev_e2.csv` pre-copied, then `calibrate.py --run ft2_cal`); never EVAL
+- [ ] P7.3 Confirm load + latency on the user's PC; collect monitor-mode scores from real logins
+- [ ] P7.4 Enforce mode only after P7.2 + P7.3
 **P8 · Report + demo** (clone → passes ECAPA alone → blocked by detector)
 
 ---
@@ -438,6 +442,7 @@ Score medians (ft1): EVAL-OSC E1 real 6.39 vs clone 2.37; E2 0.65 vs −0.21; E3
 | 2026-11-22 | – | P2.2 build_eval.py run on Colab | 8120d99 | ok (~45 min) | dedupe dropped 99 (0 cross-split, 0 label conflicts); 19 short Tacotron clips dropped (<1 s after trim: eval 5, dev 7, train 7); energy >7.2 kHz ~5e-10 for all groups (Tacotron 20k 1.4e-9) → leak neutralised; p2_eval_built DONE |
 | 2026-11-22 | – | P2.1 split frozen + apply_split run | ok | split sha256 82910e20…; found 20 kHz Tacotron shortcut + 198 duplicate-hash files |
 | 2026-11-22 | – | P0 files created | – | ok | tracker, config, scripts, notebook (dry-run tested locally with fake data) |
+| 2026-12-05 | – | P7.1 backend integration (monitor mode) | (this commit) | ok | tested in py3.11 + torch 2.1.0 CPU + transformers 4.40.2 + hub 0.22.2 with the released weights re-saved as an ft2-style fp16 `{"model": sd}` file: loads with both pos_conv weight-norm namings, fp16 round trip max Δlog-odds 0.0076; 2-core Xeon 2.3 GHz: load ~5 s, peak RSS 2.4 GB, warm ~0.67-0.75 s/attempt (first 1.1 s); real ft2 weights not tested in the sandbox (on Drive) |
 
 ---
 
