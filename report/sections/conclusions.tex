@@ -33,7 +33,7 @@ The current system is a working prototype, and several limits should be understo
     \item \textbf{Limited range of devices.} Recordings came from a small number of laptops and smartphones. Feature phones, landlines, cheap handsets, headsets and noisy places such as markets or roads were not tested, and these can change how a voice sounds.
     \item \textbf{No bank or telecom partner.} FinSecure is a mock bank. Without a real bank or mobile operator, there was no access to real customer journeys, call-centre systems, real fraud cases or the operator's phone network.
     \item \textbf{Regulatory approval not sought.} A live deployment would need State Bank of Pakistan approval, for example through its regulatory sandbox, and formal consent and data-protection processes for storing biometric data. These were outside the scope of a student project.
-    \item \textbf{Voice agent descoped.} The planned fine-tuned AI voice agent was not built. FinSecure understands only a fixed set of balance and transfer commands through a rule-based Urdu parser.
+    \item \textbf{Voice agent descoped.} The planned fine-tuned AI voice agent was not built, so FinSecure supports only balance and transfer commands.
     \item \textbf{Single-instance processing.} Model inference runs inside the web server's request handlers, so one instance effectively processes verification requests one at a time.
 \end{itemize}
 
@@ -53,7 +53,7 @@ The next steps focus on moving from a strong prototype to a service that could b
     \item \textbf{Telecom collaboration:} work with a mobile operator to test over its live network and SIP trunks, so that real codecs, dropped packets and network switching are covered.
     \item \textbf{Device test lab:} build a set of test devices, including feature phones, low-cost Android phones, landlines and headsets, and record each test speaker on every device and in noisy places.
     \item \textbf{Regulatory sandbox:} apply to the State Bank of Pakistan regulatory sandbox, and put in place customer consent, data-protection and biometric-retention policies before any live use.
-    \item \textbf{Fine-tuned voice agent:} replace the rule-based command parser with a fine-tuned Urdu voice agent that can handle free conversation, bill payments and more account questions, while keeping per-command voice re-verification.
+    \item \textbf{Fine-tuned voice agent:} build a fine-tuned Urdu voice agent that can handle free conversation, bill payments and more account questions, while keeping per-command voice re-verification.
     \item \textbf{More languages:} extend the digit challenge and the voice assistant to Punjabi, Sindhi and Pashto so the service can reach more of Pakistan's population.
     \item \textbf{Federated learning across banks:} as more institutions join, train the speaker model on each bank's own data and share only model updates, so that customer audio never leaves the institution that collected it.
 \end{itemize}
