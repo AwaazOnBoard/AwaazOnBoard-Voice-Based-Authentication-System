@@ -55,8 +55,7 @@
 
 \begin{document}
 
-\pagenumbering{roman}
-\setcounter{page}{1}
+% One continuous arabic count from the cover page: printed page N = PDF page N in every viewer.
 \chapter*{Acknowledgements}
 \addcontentsline{toc}{chapter}{Acknowledgements}
 \input{sections/acknowledgements}
@@ -66,8 +65,6 @@
 \input{sections/abstract}
 
 \cleardoublepage
-\pagenumbering{arabic}
-\setcounter{page}{1}
 
 \include{sections/chapter1}
 \include{sections/chapter2}

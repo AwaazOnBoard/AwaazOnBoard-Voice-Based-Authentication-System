@@ -257,8 +257,6 @@
 \listoffigures
 		\clearpage
 \listoftables
-\pagenumbering{arabic}
-\setcounter{page}{0}	
 
 
 	
