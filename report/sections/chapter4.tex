@@ -372,7 +372,7 @@ Clones, E3 tel.\ + Opus & 41.75\% (0.612) & 43.69\% (0.595) & \textbf{17.96\%} (
     \item \textbf{Urdu fine-tuning works on older fakes.} ft1 cut the released model's error on LUMS fakes by 70\% on clean audio and 59\% on telephone audio. VITS is the harder attack (ft1: 14.6\% EER on telephone audio, against 4.1\% for Tacotron).
     \item \textbf{Modern clones need modern training data.} ft1 was close to chance on OmniVoice clones over the telephone (45\% EER). ft2, trained with such clones, cut this to 19.4\% and raised the AUC from 0.59 to 0.91.
     \item \textbf{Trade-off.} ft2 matches or beats ft1 on telephone audio, the system's real use case, but loses accuracy on clean VITS fakes (EER 3.2\% to 10.0\%).
-    \item \textbf{Not tested on an unseen cloning tool.} The planned test with a second cloning tool could not be run within the GPU quota, so generalisation beyond OmniVoice-type clones is not claimed.
+    \item \textbf{Not tested on an unseen cloning tool.} Openly licensed cloning models that support Urdu are still very few, and the second tool prepared for this test could not be completed within the project timeline. Generalisation beyond OmniVoice-type clones is therefore not claimed.
 \end{itemize}
 
 \subsection{Deployment in the Service}
