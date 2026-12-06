@@ -37,7 +37,7 @@
 \draw[msg] (7.50,-14.85) -- node[mlab] {ECAPA: live embedding} (10.58,-14.85);
 \node[act, text width=3.60cm] at (7.50,-15.66) {max cosine vs. clean and\\telephony templates ($\geq$ 0.2393)};
 \node[act, text width=3.60cm] at (7.50,-16.84) {decision = liveness AND match;\\delete challenge session};
-\draw[msg] (7.50,-18.16) -- node[mlab] {write AuditLog, AuthLog,\\deepfake score} (13.65,-18.16);
+\draw[msg] (7.50,-18.16) -- node[mlab] {write AuthLog, deepfake score\\(AuditLog for staff)} (13.65,-18.16);
 \draw[ret] (7.50,-18.76) -- node[mlab] {decision, scores, message} (4.43,-18.76);
 \draw[black!70, thin] (0.02,-7.59) rectangle (14.98,-19.03);
 \node[draw=black!70, fill=greyfill, font=\scriptsize\bfseries, anchor=north west, inner sep=2pt] (tag) at (0.02,-7.59) {alt};

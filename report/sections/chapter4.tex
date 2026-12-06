@@ -6,7 +6,7 @@ This chapter describes how the designs from the earlier chapters were built and 
 
 \subsection{Challenge-Response Verification}
 
-Algorithm~\ref{alg:verify} is the core of the platform. It runs for every call to \ep{/\allowbreak{}authenticate/\allowbreak{}verify}, whether from the console or from FinSecure's voice login. The early exit after the gatekeeper keeps unusable audio away from the heavier models. After that, both the liveness check and the voice match are always run, so the log records the full picture.
+Algorithm~\ref{alg:verify} is the core of the platform. It runs for every call to \ep{/\allowbreak{}authenticate/\allowbreak{}verify}, whether from the console or from FinSecure's voice login. The early exit after the gatekeeper keeps unusable audio away from the heavier models. The deepfake detector then scores the audio; in the default monitor mode it only records the score. After that, both the liveness check and the voice match are always run, so the log records the full picture.
 
 \begin{algorithm}[!htbp]
 \caption{Challenge-response verification (\ep{/\allowbreak{}authenticate/\allowbreak{}verify})}
@@ -23,6 +23,12 @@ audio $\leftarrow$ convert recording to 16 kHz mono WAV\;
 \If{not ok}{
   delete ActiveSessions[session\_id]\;
   Log(FAIL, ``Gatekeeper Rejected: '' + reason)\;
+  \Return authenticated = false (liveness and biometric skipped)\;
+}
+\tcp{Deepfake check (Section~\ref{sec:deepfake})}
+spoof $\leftarrow$ XLSR-SLS.Score(audio); LogSpoof(spoof)\;
+\If{mode = enforce \textbf{and} spoof $\leq \tau$}{
+  delete ActiveSessions[session\_id]; Log(FAIL, ``Deepfake Suspected'')\;
   \Return authenticated = false (liveness and biometric skipped)\;
 }
 \tcp{Stage 1: liveness}
@@ -78,7 +84,7 @@ Algorithm~\ref{alg:command} is FinSecure's command handler. The voice check come
 \KwIn{CNIC, recording, optional confirmation token}
 \KwOut{balance, transfer receipt, confirmation request or rejection}
 \If{token given \textbf{and} no valid pending transfer for (token, CNIC)}{\Return HTTP 410 ``confirmation expired''}
-r $\leftarrow$ AwaazOnboard.Continuous(CNIC, recording) \tcp*{gatekeeper + voice match}
+r $\leftarrow$ AwaazOnboard.Continuous(CNIC, recording) \tcp*{gatekeeper, deepfake check, voice match}
 \lIf{AwaazOnboard unreachable}{\Return HTTP 503 (blocked, fail closed)}
 \If{r is not a pass}{discard any pending transfer; \Return HTTP 401 (blocked)}
 text $\leftarrow$ Whisper.Transcribe(recording) \tcp*{primed decode, unprimed retry if unusable}
@@ -301,7 +307,7 @@ Every test set was prepared once in three versions:
 
 \subsection{Training}
 
-Two models were trained from the released checkpoint with the recipe in Table~\ref{tab:ft1_recipe}: \textbf{ft1} on the LUMS training speakers, and \textbf{ft2} on the same data plus 150 new Common Voice speakers (1,706 real clips and 1,706 OmniVoice clones of the same sentences). In ft2's training clones, half were regenerated at the real speaker's pace and half had the real clip's background noise mixed in, so that speed or silence could not reveal the label. The key design choice in both is \textbf{label-blind augmentation}: real and fake clips receive the same random telephone, noise and codec effects, so ``sounds like a phone'' cannot be learned as ``fake''.
+Two models were trained from the released checkpoint with the recipe in Table~\ref{tab:ft1_recipe}: \textbf{ft1} on the LUMS training speakers, and \textbf{ft2} on the same data plus 150 new Common Voice speakers (1,706 real clips and 1,706 OmniVoice clones of the same sentences). In ft2's training clones, half were regenerated at the real speaker's pace and half had the real clip's background noise mixed in, so that speaking speed or a perfectly clean background could not reveal the label. The key design choice in both is \textbf{label-blind augmentation}: real and fake clips receive the same random telephone, noise and codec effects, so ``sounds like a phone'' cannot be learned as ``fake''.
 
 \begin{table}[H]
 \centering

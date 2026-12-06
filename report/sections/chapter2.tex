@@ -38,7 +38,7 @@ Figure~\ref{fig:usecase} shows the main use cases and the actors involved in eac
 \ucfield{Alternative Flows}{A malformed CNIC or a short password returns HTTP 422. A CNIC that is already registered returns HTTP 400. Wrong credentials return HTTP 401. If the database is unavailable, sign-up and login return HTTP 503 instead of creating data that would be lost.}
 \ucfield{Includes}{Validate CNIC, Hash Password.}
 \ucfield{Frequency of Use}{Daily, at the start of each agent's working session.}
-\ucfield{Constraints and Special Requirements}{Passwords are never stored in plain text. Protected pages take the agent's identity from the session cookie, never from a value sent by the browser.}
+\ucfield{Constraints and Special Requirements}{Passwords are never stored in plain text. The dashboard and the logs take the agent's identity from the session cookie, never from a value sent by the browser.}
 \ucfield{Assumptions}{Each agent has a unique CNIC.}
 \ucfield{Notes and Issues}{On an empty database, a super administrator account (CNIC 0000000000000) and a demonstration agent account are created automatically.}
 \end{usecase}
@@ -70,7 +70,7 @@ Figure~\ref{fig:usecase} shows the main use cases and the actors involved in eac
 
 \begin{usecase}{UC-03}{Verify Caller Identity (Happy Path)}
 \ucfield{Short Description}{The system checks that a caller is the enrolled customer and is answering live.}
-\ucfield{Goal}{To authenticate a genuine customer through all three security stages.}
+\ucfield{Goal}{To authenticate a genuine customer through every verification stage.}
 \ucfield{Preconditions}{The customer is enrolled. The agent, or a partner system, has the customer's CNIC.}
 \ucfield{Success End Condition}{The response reports \texttt{authenticated: true} with all stage scores, and a PASS entry is added to the log.}
 \ucfield{Fail End Condition}{The response reports \texttt{authenticated: false} with the reason, and a FAIL entry is added to the log.}
@@ -254,7 +254,7 @@ Table~\ref{tab:event_response} maps the main external events to the processing t
 E-01 & Agent submits \ep{POST /\allowbreak{}login}. & Validates the CNIC, checks the bcrypt hash and creates a session token. & HTTP 200 with the agent's details and an HttpOnly session cookie. \\ \hline
 E-02 & Agent submits \ep{POST /\allowbreak{}customers/\allowbreak{}enroll} with three takes. & Converts the audio, builds clean and telephone templates and links the customer to the agent. & HTTP 200 ``Customer securely enrolled''. \\ \hline
 E-03 & Client requests \ep{POST /\allowbreak{}authenticate/\allowbreak{}challenge}. & Draws three random digits and stores them under a new session ID. & HTTP 200 with \texttt{session\_id} and the digits. \\ \hline
-E-04 & Client sends \ep{POST /\allowbreak{}authenticate/\allowbreak{}verify} with a genuine response. & Gatekeeper, then Whisper liveness, then ECAPA-TDNN match. Both checks pass. & HTTP 200 with \texttt{authenticated: true}, all scores and the customer's name. PASS logged. \\ \hline
+E-04 & Client sends \ep{POST /\allowbreak{}authenticate/\allowbreak{}verify} with a genuine response. & Gatekeeper, deepfake score, then Whisper liveness and ECAPA-TDNN match. Both checks pass. & HTTP 200 with \texttt{authenticated: true}, all scores and the customer's name. PASS logged. \\ \hline
 E-05 & The recording has two voices or no speech. & The gatekeeper rejects it and the later stages are skipped. & HTTP 200 with \texttt{authenticated: false} and the gatekeeper reason. FAIL logged. \\ \hline
 E-06 & The spoken digits do not match the challenge. & Liveness similarity is below 0.80. The voice score is still calculated for the record. & HTTP 200 with \texttt{authenticated: false} and ``Liveness FAIL''. FAIL logged. \\ \hline
 E-07 & The voice does not match the enrolled customer. & Best cosine similarity is below 0.2393. & HTTP 200 with \texttt{authenticated: false} and ``Biometric FAIL''. FAIL logged. \\ \hline
@@ -313,7 +313,7 @@ Following are the requirements for the decision logic:
     \item \textbf{FR-4.1 (Threshold):} The system shall treat the voice as a match only when the best cosine similarity is at least 0.2393, the equal error rate threshold of the fine-tuned model.
     \item \textbf{FR-4.2 (Combined Decision):} The system shall authenticate a caller only when both the liveness check and the voice match pass.
     \item \textbf{FR-4.3 (Explained Response):} The system shall return the decision, the raw similarity, a user-facing score, the liveness score, the gatekeeper result, a risk value and a plain-language message.
-    \item \textbf{FR-4.4 (Continuous Verification):} The system shall offer a continuous verification mode that runs the gatekeeper and the voice match on free speech, without a digit challenge, for checking commands within a session.
+    \item \textbf{FR-4.4 (Continuous Verification):} The system shall offer a continuous verification mode that runs the gatekeeper, the deepfake check (FR-8.1) and the voice match on free speech, without a digit challenge, for checking commands within a session.
 \end{enumerate}
 
 \subsection{Identity, Access and Audit Module}

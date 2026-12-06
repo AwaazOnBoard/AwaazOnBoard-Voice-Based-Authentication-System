@@ -57,7 +57,7 @@ This project builds a complete voice verification platform and a demonstration b
         \item \textbf{Enterprise console:} a web application where agents enroll customers, verify callers, view dashboard statistics and inspect logs. It also includes integration documentation and a public demonstration page.
         \item \textbf{Partner integration:} FinSecure, a mock bank with voice login, an Urdu voice assistant for balance checks and transfers, per-command voice re-verification and spoken confirmation for large transfers.
         \item \textbf{Deployment:} five Docker services with all models built into the images, so the system runs offline on an evaluator's machine.
-        \item \textbf{Deepfake defence (research module):} fine-tuning and evaluation of an XLSR-SLS spoof detector~\cite{zhang2024xlsrsls} on Urdu deepfakes and modern voice clones, under clean and simulated telephone conditions.
+        \item \textbf{Deepfake defence:} fine-tuning, evaluation and integration into the live service of an XLSR-SLS spoof detector~\cite{zhang2024xlsrsls} on Urdu deepfakes and modern voice clones, under clean and simulated telephone conditions.
     \end{itemize}
     \item \textbf{What the project does not cover:}
     \begin{itemize}
@@ -71,7 +71,7 @@ This project builds a complete voice verification platform and a demonstration b
 
 \section{Modules}
 
-The system is divided into separate modules, each responsible for one part of the work. The first four modules form the verification pipeline. The next three provide the platform around it and the partner integration. The last is the deepfake defence research module.
+The system is divided into separate modules, each responsible for one part of the work. The first four modules form the verification pipeline. The next three provide the platform around it and the partner integration. The last is the deepfake detection module, which adds a check for cloned voices.
 
 \subsection{Security Gatekeeper Module}
 This is the first check on every recording. It confirms that the audio contains exactly one human speaker before any other model runs.
@@ -181,7 +181,7 @@ One item of the original plan was descoped. The FYP-II plan included fine-tuning
  & & Frontend--backend integration, backend hardening & Haseeb \\ \hline
 5 & mid Sep -- mid Oct 2026 & Access control and scoped telemetry, forensic logs (Module 5); FinSecure banking backend and portal (Module 7); Docker deployment & Haseeb \\ \cline{3-4}
  & & Console updates for the forensic logs and settings pages (Module 6); database fallback and log tables (Module 5) & Tooba \\ \hline
-6 & mid Oct -- 2 Dec 2026 & Deepfake detection module (Module 8): data preparation, detector fine-tuning and evaluation; testing, fixes, documentation and final report & Haseeb \\ \hline
+6 & mid Oct -- 6 Dec 2026 & Deepfake detection module (Module 8): data preparation, detector fine-tuning and evaluation; testing, fixes, documentation and final report & Haseeb \\ \hline
 \end{longtable}
 
 \input{figures/gantt}

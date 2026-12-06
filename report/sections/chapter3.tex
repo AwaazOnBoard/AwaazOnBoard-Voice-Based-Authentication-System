@@ -16,7 +16,7 @@ The four layers are:
 \begin{enumerate}
     \item \textbf{Presentation layer:} two Next.js web applications. The Enterprise Console (port 3000) is used by agents and administrators. The FinSecure Portal (port 3001) is used by bank customers. The console forwards all its API calls through a \ep{/\allowbreak{}api/\allowbreak{}*} rewrite to the AwaazOnboard backend, so the session cookie stays on the same origin.
     \item \textbf{Application layer:} two FastAPI services. The AwaazOnboard API (port 8000) handles accounts, enrollment, verification, access control and logging. The FinSecure API (port 8001) handles voice login, the Urdu voice assistant, spoken confirmations and the ledger.
-    \item \textbf{Inference layer:} the models, loaded once when the AwaazOnboard service starts: the pyannote gatekeeper, the Whisper ``small'' model for liveness, the fine-tuned ECAPA-TDNN model and the telephony simulator. FinSecure loads its own copy of Whisper ``small'' for understanding commands.
+    \item \textbf{Inference layer:} the models, loaded once when the AwaazOnboard service starts: the pyannote gatekeeper, the Whisper ``small'' model for liveness, the fine-tuned ECAPA-TDNN model, the telephony simulator and, when its model file is installed, the XLSR-SLS deepfake detector. FinSecure loads its own copy of Whisper ``small'' for understanding commands.
     \item \textbf{Persistence layer:} PostgreSQL 15 for accounts, customers, enrollments and logs; a disk volume for voiceprint files; and a SQLite database for the FinSecure accounts and transactions.
 \end{enumerate}
 
@@ -36,6 +36,7 @@ Decision and Scoring Engine & Application & \ep{/\allowbreak{}authenticate/\allo
 Identity, Access and Audit & Application, Persistence & login and session handling, scoped query helpers, \ep{AuthLog} and \ep{AuditLog} tables \\ \hline
 Enterprise Console & Presentation & dashboard, enrollment, authenticate, logs, settings and API pages \\ \hline
 FinSecure Voice Banking & Presentation, Application & FinSecure portal, \ep{bank\_\allowbreak{}main.\allowbreak{}py} (ASR, command parser, step-up, ledger) \\ \hline
+Deepfake Detection & Inference, Persistence & \ep{SpoofDetector} (XLSR-SLS), \ep{spoof\_\allowbreak{}logs} table \\ \hline
 \end{tabular}
 \end{table}
 
@@ -43,13 +44,13 @@ FinSecure Voice Banking & Presentation, Application & FinSecure portal, \ep{bank
 
 When a verification request arrives at \ep{/\allowbreak{}authenticate/\allowbreak{}verify}, the modules work in a fixed order rather than all at once. The API first checks that the challenge session exists and converts the recording to 16~kHz mono WAV. The gatekeeper then runs. If it finds no speech or more than one speaker, the attempt ends immediately, Whisper and ECAPA-TDNN are skipped, and the rejection is logged. This saves processing time and avoids producing a meaningless voice score from noise.
 
-If the gatekeeper passes, both the liveness check and the voice match run, and the decision requires both to pass. Running both, even when liveness has already failed, is deliberate. The log then shows whether a rejected attempt had the right voice with the wrong digits, which points to a replayed recording, or the right digits with the wrong voice, which points to an impostor. After the decision, the API deletes the challenge session, writes the log entries and removes the temporary audio files.
+If the gatekeeper passes, the deepfake detector scores the audio (Section~\ref{sec:deepfake}). Unless it rejects the attempt in enforce mode, both the liveness check and the voice match run, and the decision requires both to pass. Running both, even when liveness has already failed, is deliberate. The log then shows whether a rejected attempt had the right voice with the wrong digits, which points to a replayed recording, or the right digits with the wrong voice, which points to an impostor. After the decision, the API deletes the challenge session, writes the log entries and removes the temporary audio files.
 
 The continuous mode (\ep{/\allowbreak{}authenticate/\allowbreak{}continuous}) reuses the gatekeeper and the voice match but skips the digit challenge, because it checks free speech such as a banking command. FinSecure calls it for every command, so the identity of the speaker is confirmed again each time money could move, not just at login. The deepfake detector described in Section~\ref{sec:deepfake} runs directly after the gatekeeper in both modes. By default it only records its score.
 
 \subsection{Deployment View}
 
-The whole system is described in one Docker Compose file with five services: \ep{postgres}, \ep{awaaz-backend}, \ep{bank-backend}, \ep{awaaz-ui} and \ep{bank-frontend}. The backend image is built on Python 3.10 with the CPU version of PyTorch 2.1. During the build, the Whisper, ECAPA-TDNN and pyannote models are downloaded and stored inside the image, and the image then switches to offline mode. As a result, an evaluator only needs Docker and the published images: a single start script pulls the images and starts the stack, with no internet access or GPU needed at runtime. Three named volumes keep the database, the voiceprints and the bank ledger across restarts. All four application containers run as non-root users, and both backend containers report their readiness through Docker health checks.
+The whole system is described in one Docker Compose file with five services: \ep{postgres}, \ep{awaaz-backend}, \ep{bank-backend}, \ep{awaaz-ui} and \ep{bank-frontend}. The backend image is built on Python 3.10 with the CPU version of PyTorch 2.1. During the build, the Whisper, ECAPA-TDNN and pyannote models are downloaded and stored inside the image, together with the deepfake detector's weights when they are present, and the image then switches to offline mode. As a result, an evaluator only needs Docker and the published images: a single start script pulls the images and starts the stack, with no internet access or GPU needed at runtime. Three named volumes keep the database, the voiceprints and the bank ledger across restarts. All four application containers run as non-root users, and both backend containers report their readiness through Docker health checks.
 
 \section{Design Models}
 
@@ -128,8 +129,8 @@ The domain model connects the requirements to the software by showing the main e
 \subsection{Core Entities and Attributes}
 
 \begin{itemize}
-    \item \textbf{User (Agent):} a staff member with a console login. Attributes: \ep{user\_\allowbreak{}id} (CNIC), \ep{full\_\allowbreak{}name}, \ep{email}, \ep{hashed\_\allowbreak{}password}, \ep{phone\_\allowbreak{}number}, \ep{network\_\allowbreak{}operator}, \ep{locked\_\allowbreak{}out}.
-    \item \textbf{Customer:} an end user who is verified by voice and has no login. Attributes: \ep{customer\_\allowbreak{}id} (CNIC), \ep{full\_\allowbreak{}name}, \ep{phone\_\allowbreak{}number}, \ep{network\_\allowbreak{}operator}, \ep{admin\_\allowbreak{}user\_\allowbreak{}id} (owning agent).
+    \item \textbf{User (Agent):} a staff member with a console login. Attributes: \ep{user\_\allowbreak{}id} (CNIC), \ep{full\_\allowbreak{}name}, \ep{email}, \ep{hashed\_\allowbreak{}password}, \ep{phone\_\allowbreak{}number}, \ep{network\_\allowbreak{}operator}, \ep{failed\_\allowbreak{}attempts}, \ep{locked\_\allowbreak{}out}.
+    \item \textbf{Customer:} an end user who is verified by voice and has no login. Attributes: \ep{customer\_\allowbreak{}id} (CNIC), \ep{full\_\allowbreak{}name}, \ep{phone\_\allowbreak{}number}, \ep{network\_\allowbreak{}operator}, \ep{imei}, \ep{admin\_\allowbreak{}user\_\allowbreak{}id} (owning agent).
     \item \textbf{CustomerEnrollment:} the record that a customer has a voiceprint. Attributes: \ep{template\_\allowbreak{}uri}, \ep{embedding\_\allowbreak{}dim}, \ep{status}.
     \item \textbf{Voiceprint:} the file holding the clean and telephony templates (two 192-dimensional vectors).
     \item \textbf{ChallengeSession:} a short-lived, in-memory pair of session ID and three expected digits.

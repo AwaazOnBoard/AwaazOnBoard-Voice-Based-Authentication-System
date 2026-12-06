@@ -6,11 +6,12 @@ This chapter summarises what the project achieved, states the limits of the curr
 
 Banks and telecom operators in Pakistan still rely heavily on PINs, one-time passwords and security questions to identify callers. These methods confirm what a caller knows or holds, not who the caller is, and they leave customers exposed to social engineering and account takeover. AwaazOnboard was built to show that voice can serve as a practical, stronger alternative for Urdu-speaking customers, even over telephone-quality audio.
 
-The finished system meets the goals set at the start of the project. Every verification passes through three stages that each answer a different question:
+The finished system meets the goals set at the start of the project. Every verification passes through stages that each answer a different question:
 \begin{itemize}
     \item The pyannote gatekeeper asks whether exactly one person is speaking.
     \item The Whisper liveness check asks whether that person is answering this challenge right now.
     \item The fine-tuned ECAPA-TDNN model asks whether the voice belongs to the enrolled customer.
+    \item The XLSR-SLS deepfake detector asks whether the voice is human or cloned. By default it records its answer without changing the decision.
 \end{itemize}
 The multi-template enrollment, which stores both a clean template and a simulated telephone template for each customer, directly addresses the mismatch between enrollment and phone calls that limits most voice systems.
 
