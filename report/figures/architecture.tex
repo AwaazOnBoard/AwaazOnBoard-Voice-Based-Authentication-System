@@ -34,15 +34,16 @@
 \node[ml] (m2) at (1.65,2.75) {Liveness ASR\\Whisper small};
 \node[ml] (m3) at (3.65,2.75) {ECAPA-TDNN\\fine-tuned};
 \node[ml] (m4) at (5.65,2.75) {Telephony\\Simulator};
+\node[ml, fill=warnfill, dashed] (m5) at (7.65,2.75) {Deepfake\\Detector\\XLSR-SLS};
 
 % ---- persistence ----
-\node[db=22mm] (pg) at (0.2,0.0) {\textbf{PostgreSQL 15}\\users, customers,\\enrollments, logs};
+\node[db=22mm] (pg) at (0.2,0.0) {\textbf{PostgreSQL 15}\\users, customers,\\enrollments, logs,\\spoof\_logs};
 \node[db=22mm] (vp) at (3.65,0.0) {\textbf{Voiceprint Volume}\\\{cnic\}\_baseline.pt};
 \node[db=22mm] (sq) at (10.6,0.0) {\textbf{SQLite Ledger}\\accounts,\\transactions};
 
 % ---- docker boundary ----
 \begin{scope}[on background layer]
-\node[draw=black!45, dashed, rounded corners=4pt, fit=(con)(por)(aw)(fs)(m1)(m4)(pg)(sq), inner sep=3.5mm] (dk) {};
+\node[draw=black!45, dashed, rounded corners=4pt, fit=(con)(por)(aw)(fs)(m1)(m5)(pg)(sq), inner sep=3.5mm] (dk) {};
 \end{scope}
 \node[font=\scriptsize\itshape, anchor=south east, text=black!70, fill=white, inner sep=1pt] at ([shift={(-2mm,1.2mm)}]dk.south east) {Docker Compose host: five containers, all models built into the images};
 
@@ -58,10 +59,11 @@
 \draw[arr] ([xshift=6mm]por.south west) -- node[lab, sloped, above]{challenge request} (aw.north east);
 \draw[arr] (fs.west) -- node[lab]{verify /\\continuous} (aw.east);
 \foreach \m in {m1,m2,m3,m4} { \draw[arr] (aw.south -| \m.north) -- (\m.north); }
+\draw[arr] (5.65,3.9) -| (m5.north);
 \draw[bi] (aw.west) -- ++(-0.95,0) |- (pg.west);
 \draw[bi] (m3.south) -- (vp.north);
 \draw[bi] (fs.south) -- (sq.north);
 \end{tikzpicture}}
-\caption{AwaazOnboard box-and-line diagram: the two web clients, the two FastAPI services, the model layer and the data stores, all deployed with Docker Compose.}
+\caption{AwaazOnboard box-and-line diagram: the two web clients, the two FastAPI services, the model layer and the data stores, all deployed with Docker Compose. The dashed pink box is the deepfake detector, which runs in monitor mode by default.}
 \label{fig:architecture}
 \end{figure}

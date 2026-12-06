@@ -82,12 +82,13 @@ Figure~\ref{fig:usecase} shows the main use cases and the actors involved in eac
     \item The system creates a challenge session with three random digits and shows the digits to the caller.
     \item The caller speaks the three digits in Urdu and the recording is sent with the session ID.
     \item The gatekeeper confirms that exactly one speaker is present.
+    \item The deepfake detector scores the recording and the score is logged (UC-09). In the default monitor mode this does not change the outcome.
     \item Whisper transcribes the digits and the liveness check compares them with the challenge.
     \item The biometric engine compares the live voice with the customer's two templates.
     \item Both checks pass, so the system authenticates the caller, deletes the challenge session and writes the log entries.
 \end{enumerate}
 \ucfield{Alternative Flows}{If the CNIC is not enrolled, the console stops before a challenge is issued. An unknown or already used session ID returns HTTP 400.}
-\ucfield{Includes}{Diarize Audio, Transcribe Challenge, Compute Cosine Similarity, Log Attempt.}
+\ucfield{Includes}{Diarize Audio, Score Deepfake Risk, Transcribe Challenge, Compute Cosine Similarity, Log Attempt.}
 \ucfield{Frequency of Use}{High: every time a customer is identified on a call.}
 \ucfield{Constraints and Special Requirements}{Each challenge can be used for one attempt only.}
 \ucfield{Assumptions}{The caller can read or hear the digits and speak them clearly.}
@@ -176,7 +177,7 @@ Figure~\ref{fig:usecase} shows the main use cases and the actors involved in eac
 \ucfield{Trigger}{The customer records a command such as ``\textit{paanch sau rupay Ali ko bhejo}'' (send five hundred rupees to Ali).}
 \textbf{Normal Flow:}
 \begin{enumerate}
-    \item FinSecure sends the recording to the AwaazOnboard continuous verification endpoint, which runs the gatekeeper and the voice match on the same recording.
+    \item FinSecure sends the recording to the AwaazOnboard continuous verification endpoint, which runs the gatekeeper, the deepfake detector and the voice match on the same recording.
     \item If the voice matches the account owner, FinSecure transcribes the command with Whisper.
     \item The command parser identifies the intent (balance or transfer), the amount (including Urdu number words such as \textit{sau}, \textit{hazaar} and \textit{lakh}) and the recipient.
     \item For a balance check, FinSecure replies with the balance in English and Urdu.
@@ -185,7 +186,7 @@ Figure~\ref{fig:usecase} shows the main use cases and the actors involved in eac
     \item The customer's confirmation recording is verified by voice again. If it contains a confirmation, the transfer is completed.
 \end{enumerate}
 \ucfield{Alternative Flows}{If the voice does not match, the command is blocked (HTTP 401) and any pending transfer is cancelled. A command containing a negation such as ``\textit{mat bhejo}'' (don't send) moves no money. A transfer with no clear amount asks the customer to repeat it. Insufficient funds, amounts below PKR 1 and amounts above the PKR 500,000 voice limit are refused. A confirmation that contains a negation cancels the transfer, and after three unclear confirmation attempts the transfer is cancelled.}
-\ucfield{Includes}{Continuous Verification, Transcribe Command, Parse Command, Debit Ledger.}
+\ucfield{Includes}{Continuous Verification, Score Deepfake Risk, Transcribe Command, Parse Command, Debit Ledger.}
 \ucfield{Frequency of Use}{High: several times per banking session.}
 \ucfield{Constraints and Special Requirements}{Recordings must be between 0.4 and 30 seconds long. A confirmation token can be used only once, and only by the account that created it.}
 \ucfield{Assumptions}{The customer speaks Urdu, optionally mixed with common English words.}
@@ -205,7 +206,7 @@ Figure~\ref{fig:usecase} shows the main use cases and the actors involved in eac
     \item The console requests statistics and logs. The backend identifies the user from the session cookie.
     \item The backend keeps only the customers owned by the user, or all customers for the super administrator.
     \item The dashboard shows verification attempts, blocked attempts, enrolled customers and active challenge sessions.
-    \item The logs page lists each attempt with its verdict, the stage that blocked it, the channel (login or banking command), the raw voice similarity, its margin from the threshold, the liveness score and the processing time.
+    \item The logs page lists each attempt with its verdict, the stage that blocked it, the deepfake score, the channel (login or banking command), the raw voice similarity, its margin from the threshold, the liveness score and the processing time.
 \end{enumerate}
 \ucfield{Alternative Flows}{A request without a valid session returns HTTP 401 and no data.}
 \ucfield{Includes}{Scope Records by Owner.}
@@ -213,6 +214,29 @@ Figure~\ref{fig:usecase} shows the main use cases and the actors involved in eac
 \ucfield{Constraints and Special Requirements}{The dashboard counts and the tables use the same filtering rules, so they always agree.}
 \ucfield{Assumptions}{None.}
 \ucfield{Notes and Issues}{No audio is played back or stored for review. Only scores and reasons are shown.}
+\end{usecase}
+
+\begin{usecase}{UC-09}{Detect Cloned (Deepfake) Voice}
+\ucfield{Short Description}{The system scores every recording for signs that the voice was generated by a computer instead of spoken by a person.}
+\ucfield{Goal}{To stop an attacker who uses an AI voice-cloning tool to imitate an enrolled customer.}
+\ucfield{Preconditions}{The deepfake detector model file is installed, and the gatekeeper has confirmed that the recording has one speaker.}
+\ucfield{Success End Condition}{A score and a verdict (real or suspected fake) are returned and logged. In enforce mode, a suspected fake is rejected with the reason ``Deepfake Suspected''.}
+\ucfield{Fail End Condition}{If the model cannot be loaded or the scoring fails, no score is produced and the rest of the pipeline runs as before.}
+\ucfield{Stakeholder}{Attacker, Agent, Partner Bank System.}
+\ucfield{Trigger}{A recording that passed the gatekeeper reaches the deepfake stage, during login verification or during a banking command.}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item The system prepares the recording in the same way as in the detector's evaluation: a 7~kHz low-pass filter, removal of leading and trailing silence, volume normalisation and one fixed window of about 4 seconds.
+    \item The XLSR-SLS model returns a score. A score above the threshold means the voice looks real.
+    \item The system saves the score, threshold, verdict, mode and processing time in the deepfake log, linked to the attempt.
+    \item In monitor mode, the attempt continues to the liveness and voice-match stages whatever the score. In enforce mode, a score at or below the threshold rejects the attempt and skips the later stages.
+\end{enumerate}
+\ucfield{Alternative Flows}{If the mode is set to off, or the model file is missing, the stage is skipped and no score is recorded. If scoring raises an error, the verdict is recorded as an error and the attempt continues.}
+\ucfield{Includes}{Prepare Audio, Score Deepfake Risk, Log Attempt.}
+\ucfield{Frequency of Use}{High: it runs on every attempt that passes the gatekeeper.}
+\ucfield{Constraints and Special Requirements}{It must run after the gatekeeper, because the model rates silence and plain noise as real speech. The default threshold comes from the development set and has not yet been calibrated on real call recordings, so the default mode is monitor.}
+\ucfield{Assumptions}{The detector was trained on older text-to-speech fakes and one modern cloning tool. Other cloning tools may score differently (Chapter~\ref{chap:deepfake}).}
+\ucfield{Notes and Issues}{On the evaluation sets, the detector separates real speech from fakes well on older text-to-speech attacks and less well on telephone-quality modern clones. It is an extra layer, not a replacement for the liveness challenge or the voice match.}
 \end{usecase}
 
 \subsection{Event-Response Table}
@@ -237,6 +261,8 @@ E-07 & The voice does not match the enrolled customer. & Best cosine similarity 
 E-08 & FinSecure sends a banking command. & Continuous verification, then Whisper transcription and command parsing. & Balance, completed transfer, or \texttt{CONFIRMATION\_\allowbreak{}REQUIRED} with a token. \\ \hline
 E-09 & The customer confirms a pending high-value transfer. & The voice is verified again, the confirmation phrase is checked and the token is used up. & Transfer completed with a reference number and the new balance. \\ \hline
 E-10 & Agent opens the dashboard or logs. & Records are filtered by the session user's ownership. & HTTP 200 with scoped statistics and forensic log rows. \\ \hline
+E-11 & A recording passes the gatekeeper in monitor mode (the default). & The deepfake detector prepares the audio, scores it and saves the score. The decision is not changed. & The result carries a \texttt{spoof\_check} block with the score and verdict, and the logs page shows the deepfake stage. \\ \hline
+E-12 & A recording scores at or below the threshold in enforce mode. & The deepfake stage rejects the attempt and skips liveness and voice match. & HTTP 200 with \texttt{authenticated: false} and ``Deepfake Suspected''. FAIL is logged with the stage \textit{deepfake}. \\ \hline
 \end{longtable}
 
 \subsection{UML Interaction Diagrams}
@@ -326,16 +352,28 @@ Following are the requirements for the partner bank:
     \item \textbf{FR-7.8 (Rejection Explanation):} When verification fails, FinSecure shall show which stage failed and why.
 \end{enumerate}
 
+\subsection{Deepfake Detection Module}
+Following are the requirements for the deepfake detector:
+\begin{enumerate}
+    \item \textbf{FR-8.1 (Placement):} The system shall run the deepfake check on every verification attempt that passes the gatekeeper, in both the challenge-response check and the continuous check, and before the liveness and voice-match stages.
+    \item \textbf{FR-8.2 (Audio Preparation):} The system shall prepare the recording as it was prepared in the detector's evaluation: a 7~kHz low-pass filter, removal of leading and trailing silence, peak normalisation and one window of 64,600 samples (about 4 seconds), repeated if the recording is shorter.
+    \item \textbf{FR-8.3 (Score and Verdict):} The system shall return a score for each checked recording and a verdict of real or suspected fake, using a configurable threshold.
+    \item \textbf{FR-8.4 (Modes):} The system shall support three modes. In off mode the detector is not loaded. In monitor mode, the default, it records the score without changing the decision. In enforce mode, it rejects an attempt whose score is at or below the threshold with the reason ``Deepfake Suspected'' and skips the later stages.
+    \item \textbf{FR-8.5 (Deepfake Log):} The system shall save the score, threshold, verdict, mode, model name, whether the attempt was blocked and the processing time for every scored attempt, linked to the attempt's log entry by session ID, and shall show them in the forensic logs.
+    \item \textbf{FR-8.6 (Optional Layer):} If the detector's model file or library is missing, or the scoring fails, the system shall continue with the other stages and shall not stop the service.
+\end{enumerate}
+
 \section{Non-Functional Requirements}
 
 This section gives the quality standards the system must meet.
 
 \subsection{Performance}
 \begin{itemize}
-    \item \textbf{PER-1 (Model Preloading):} All models (pyannote, Whisper, ECAPA-TDNN) shall be loaded once when the service starts, never per request.
+    \item \textbf{PER-1 (Model Preloading):} All models (pyannote, Whisper, ECAPA-TDNN and, when installed, XLSR-SLS) shall be loaded once when the service starts, never per request.
     \item \textbf{PER-2 (Fail Fast):} An attempt rejected by the gatekeeper shall not run Whisper or ECAPA-TDNN.
     \item \textbf{PER-3 (Bounded Commands):} Voice commands shall be limited to 30 seconds of audio and 10~MB, and the command transcription shall be capped at 48 tokens so a faulty decode cannot run on.
     \item \textbf{PER-4 (Measured Latency):} The end-to-end processing time of every verification attempt shall be recorded in milliseconds.
+    \item \textbf{PER-5 (Detector Cost):} The deepfake check shall add under about one second to an attempt on the CPU-only deployment. It was measured at about 0.7 seconds on a 2-core test machine.
 \end{itemize}
 
 \subsection{Security and Data Privacy}
@@ -345,8 +383,9 @@ This section gives the quality standards the system must meet.
     \item \textbf{SEC-3 (Password Storage):} Agent passwords shall be stored only as bcrypt hashes.
     \item \textbf{SEC-4 (Session Cookie):} Session tokens shall be sent in an HttpOnly, SameSite cookie that page scripts cannot read.
     \item \textbf{SEC-5 (Server-Side Identity):} Scoped data shall be filtered using the identity in the session, never an identity supplied in the request.
-    \item \textbf{SEC-6 (Fail Closed):} If a security dependency (diarization model, AwaazOnboard service) is unavailable, the request shall be rejected.
+    \item \textbf{SEC-6 (Fail Closed):} If a security dependency (diarization model, AwaazOnboard service) is unavailable, the request shall be rejected. The optional deepfake detector is the exception (FR-8.6).
     \item \textbf{SEC-7 (One-Time Confirmation):} High-value confirmation tokens shall be random, single-use, bound to one account and valid for 120 seconds.
+    \item \textbf{SEC-8 (Scoped Deepfake Scores):} Deepfake scores shall be shown only under the same ownership rules as the other log entries, and the voice clones used to test the detector shall be used only for defence, kept private and deleted after the project.
 \end{itemize}
 
 \subsection{Usability}

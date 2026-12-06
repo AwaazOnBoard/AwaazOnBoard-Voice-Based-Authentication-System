@@ -20,6 +20,7 @@
 % row 3
 \node[bank] (acc) at (0,-8.2) {\cname{Account (FinSecure)}\nodepart{second}cnic (PK)\\full\_name\\balance (PKR)};
 \node[cls] (alog) at (5.4,-8.2) {\cname{AuthLog}\nodepart{second}session\_id, cnic\\status (PASS / FAIL)\\liveness\_score, match\_confidence\\failure\_reason\\latency\_ms, timestamp};
+\node[cls] (slog) at (10.8,-11.8) {\cname{SpoofLog}\nodepart{second}session\_id, cnic, endpoint\\mode, score, threshold\\verdict, blocked\\model, latency\_ms, timestamp};
 \node[mem] (chal) at (10.8,-8.2) {\cname{ChallengeSession (memory)}\nodepart{second}session\_id (UUID)\\digits : int[3]};
 % row 4
 \node[bank] (txn) at (0,-11.8) {\cname{Transaction (FinSecure)}\nodepart{second}reference (FS\ldots)\\direction, category\\counterparty, amount\\balance\_after, transcript};
@@ -37,8 +38,9 @@
 \node[ml, rotate=90, font=\tiny] at (2.95,-7.2) {by CNIC};
 \draw[as] (chal.west |- 0,-9.2) -- node[ml, above]{1 \quad 0..1} (alog.east |- 0,-9.2);
 \draw[as] (acc.south) -- node[ml, right]{1 records 0..*} (txn.north);
+\draw[as] (alog.east |- 0,-10.3) -- node[ml, above]{1 \quad scored by \quad 0..1} (slog.north |- 0,-10.3) -- (slog.north);
 \draw[as] (acc.east |- 0,-9.2) -- node[ml, above]{1} (2.5,-9.2) -- (2.5,-12.6) -- node[ml, above]{0..1} (pend.west |- 0,-12.6);
 \end{tikzpicture}}
-\caption{UML domain model of the main entities. Blue classes are stored in PostgreSQL or on disk, green classes belong to the FinSecure ledger, and purple classes exist only in memory while a request or confirmation is in progress.}
+\caption{UML domain model of the main entities. Blue classes are stored in PostgreSQL or on disk, green classes belong to the FinSecure ledger, SpoofLog stores the deepfake detector's score for an attempt, and purple classes exist only in memory while a request or confirmation is in progress.}
 \label{fig:domain}
 \end{figure}

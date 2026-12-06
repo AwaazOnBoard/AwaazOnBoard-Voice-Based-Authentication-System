@@ -24,11 +24,12 @@
 
 \node[ucin] (i1) at (10.4,12.3) {Simulate Telephone\\Channel};
 \node[ucin] (i0) at (10.4,11.0) {Extract 192-d\\Embedding};
-\node[ucin] (i2) at (10.4,9.6) {Screen Speakers\\(Gatekeeper)};
-\node[ucin] (i3) at (10.4,8.3) {Check Digit\\Challenge};
-\node[ucin] (i4) at (10.4,7.0) {Match Voiceprint};
-\node[ucin] (i5) at (10.4,5.7) {Log Attempt};
-\node[uc] (i6) at (10.4,4.0) {Continuous\\Re-verification};
+\node[ucin] (i2) at (10.4,9.8) {Screen Speakers\\(Gatekeeper)};
+\node[ucin, fill=warnfill] (i7) at (10.4,8.65) {Detect Cloned Voice\\(Deepfake)};
+\node[ucin] (i3) at (10.4,7.5) {Check Digit\\Challenge};
+\node[ucin] (i4) at (10.4,6.35) {Match Voiceprint};
+\node[ucin] (i5) at (10.4,5.2) {Log Attempt};
+\node[uc] (i6) at (10.4,3.95) {Continuous\\Re-verification};
 
 % ---------------- FinSecure system ----------------
 \node[draw=black!80, thick, minimum width=106mm, minimum height=33mm, anchor=north west, label={[font=\small\bfseries, anchor=south]south:FinSecure Mock Bank (Partner System)}] (sysB) at (2.6,2.7) {};
@@ -60,15 +61,17 @@
 \draw[rel] (uc2.east) -- node[rlab, pos=0.5]{include} (i1.west);
 \draw[rel] (uc2.east) -- (i0.west);
 \draw[rel] (uc3.east) -- (i2.west);
+\draw[rel] (uc3.east) -- (i7.west);
 \draw[rel] (uc3.east) -- node[rlab, pos=0.5]{include} (i3.west);
 \draw[rel] (uc3.east) -- (i4.west);
 \draw[rel] (uc3.east) -- (i5.west);
 \draw[rel] (i6.east) -- ++(0.45,0) |- (i2.east);
+\draw[rel] (i6.east) -- ++(0.45,0) |- (i7.east);
 \draw[rel] (i6.east) -- ++(0.45,0) |- (i4.east);
 \draw[rel] (uc5.east) -- ++(0.7,0) |- node[rlab, pos=0.12]{include} ([yshift=-1.5mm]uc3.east);
 \draw[rel] ([yshift=1.5mm]uc6.east) -- ++(1.4,0) |- node[rlab, pos=0.62]{include} (i6.west);
 \draw[rel] (e1.west) -- node[rlab]{extend} ([yshift=-1.5mm]uc6.east);
 \end{tikzpicture}
-\caption{AwaazOnboard use case diagram showing the console, verification and FinSecure use cases with their actors.}
+\caption{AwaazOnboard use case diagram showing the console, verification and FinSecure use cases with their actors. The shaded use case, Detect Cloned Voice, is the deepfake check (UC-09).}
 \label{fig:usecase}
 \end{figure}

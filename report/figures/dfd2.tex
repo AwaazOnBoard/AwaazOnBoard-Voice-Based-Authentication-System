@@ -2,32 +2,38 @@
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[lab/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center},
-  pr/.style={dfdproc, text width=25mm},
+  pr/.style={dfdproc, text width=22mm},
   sto/.style={dfdstore, text width=40mm, font=\footnotesize, execute at begin node=\nohyph}]
 \node[dfdext, text width=22mm] (cl) at (0,0) {Client\\(Console or\\Partner Bank)};
-\node[pr] (p1) at (3.9,0) {\textbf{5.1}\\Normalise\\Audio};
-\node[pr] (p2) at (7.6,0) {\textbf{5.2}\\Screen Speakers\\(Gatekeeper)};
-\node[pr] (p3) at (11.4,1.9) {\textbf{5.3}\\Check Liveness\\(Whisper)};
-\node[pr] (p4) at (11.4,-1.9) {\textbf{5.4}\\Match Voice\\(ECAPA-TDNN)};
-\node[pr] (p5) at (15.2,0) {\textbf{5.5}\\Decide and\\Log};
+\node[pr] (p1) at (3.8,0) {\textbf{5.1}\\Normalise\\Audio};
+\node[pr] (p2) at (7.6,0) {\textbf{5.2}\\Screen\\Speakers};
+\node[pr, fill=warnfill] (pd) at (11.4,0) {\textbf{5.3}\\Score\\Deepfake Risk};
+\node[pr] (p3) at (15.2,1.9) {\textbf{5.4}\\Check\\Liveness};
+\node[pr] (p4) at (15.2,-1.9) {\textbf{5.5}\\Match\\Voice};
+\node[pr] (p5) at (19.2,0) {\textbf{5.6}\\Decide and\\Log};
 
-\node[sto] (d4) at (11.0,4.3) {\textbf{D4}\ \ Challenge Sessions (memory)};
-\node[sto] (d3) at (11.0,-4.3) {\textbf{D3}\ \ Voiceprint Files};
-\node[sto] (d5) at (15.8,-4.3) {\textbf{D5}\ \ Auth and Audit Logs};
+\node[sto] (d4) at (15.2,5.0) {\textbf{D4}\ \ Challenge Sessions};
+\node[sto] (d3) at (15.2,-4.3) {\textbf{D3}\ \ Voiceprint Files};
+\node[sto] (d5) at (19.6,-4.3) {\textbf{D5}\ \ Attempt and Deepfake Logs};
 
 \draw[arr] ([yshift=3mm]cl.east) -- node[lab, above]{recording,\\CNIC, session ID} ([yshift=3mm]p1.west);
 \draw[arr] (p1) -- node[lab, above]{16 kHz\\mono WAV} (p2);
-\draw[arr] (p2.north) |- node[lab, pos=0.75]{single-speaker audio} (p3.west);
-\draw[arr] (p2.south) |- node[lab, pos=0.75]{single-speaker audio} (p4.west);
-\draw[arr] (p2.east) -- node[lab]{rejection reason (0 or $>$1 speakers)} (p5.west);
+\draw[arr] (p2) -- node[lab, above]{single-speaker\\audio} (pd);
+\draw[arr] (pd.east) -- ++(0.5,0) |- node[lab, pos=0.75]{audio} (p3.west);
+\draw[arr] (pd.east) -- ++(0.5,0) |- node[lab, pos=0.75]{audio} (p4.west);
+% rejection / score bus into 5.6
+\draw[arr] (p2.north) -- ++(0,3.1) -| node[lab, pos=0.22]{rejection reason; deepfake score and verdict} ([xshift=-8mm]p5.north);
+\coordinate (bus) at ([yshift=3.1cm]p2.north);
+\draw (pd.north) -- (pd.north |- bus);
+\fill (pd.north |- bus) circle (0.7pt);
 \draw[arr] (d4.south -| p3.north) -- node[lab]{expected digits} (p3.north);
-\draw[arr] (p3.east) -| node[lab, pos=0.3]{liveness score} ([xshift=-4mm]p5.north);
+\draw[arr] (p3.east) -| node[lab, pos=0.3]{liveness score} ([xshift=-3mm]p5.north);
 \draw[arr] (d3.north -| p4.south) -- node[lab]{clean + telephony templates} (p4.south);
 \draw[arr] (p4.east) -| node[lab, pos=0.3]{best cosine} ([xshift=-4mm]p5.south);
-\draw[arr] (p5.south) -- node[lab]{PASS / FAIL\\record} (p5.south |- d5.north);
+\draw[arr] (p5.south) -- node[lab]{PASS / FAIL +\\deepfake score} (p5.south |- d5.north);
 \draw[arr] ([xshift=4mm]p5.north) |- node[lab, pos=0.8]{delete used session} ([yshift=2mm]d4.east);
-\draw[arr] ([xshift=8mm]p5.north) -- ++(0,5.0) -| node[lab, pos=0.25]{decision, scores, message, registered name} (cl.north);
+\draw[arr] ([xshift=8mm]p5.north) -- ++(0,6.6) -| node[lab, pos=0.25]{decision, scores, message, registered name} (cl.north);
 \end{tikzpicture}}
-\caption{Data Flow Diagram (Level 2) breaking down process 5.0 (Verify Identity) into its stages.}
+\caption{Data Flow Diagram (Level 2) breaking down process 5.0 (Verify Identity) into its stages. The shaded process 5.3 is the deepfake check. In monitor mode its score is only recorded, and in enforce mode a suspected fake is rejected.}
 \label{fig:dfd2}
 \end{figure}

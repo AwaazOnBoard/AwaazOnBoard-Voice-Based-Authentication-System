@@ -6,15 +6,15 @@
   mlab/.style={font=\scriptsize, above=0.5pt, align=center, inner sep=1pt, fill=white},
   act/.style={draw=boxline, fill=white, rounded corners=2pt, font=\scriptsize, align=center, inner sep=2.5pt, execute at begin node=\nohyph},
   head/.style={draw=boxline, fill=boxfill, font=\footnotesize\bfseries, align=center, text width=2.45cm, minimum height=13mm, inner sep=2pt, anchor=north}]
-\draw[dashed, black!45] (1.35,-0.75) -- (1.35,-18.13);
-\draw[dashed, black!45] (4.43,-0.75) -- (4.43,-18.13);
-\draw[dashed, black!45] (7.50,-0.75) -- (7.50,-18.13);
-\draw[dashed, black!45] (10.58,-0.75) -- (10.58,-18.13);
-\draw[dashed, black!45] (13.65,-0.75) -- (13.65,-18.13);
+\draw[dashed, black!45] (1.35,-0.75) -- (1.35,-20.25);
+\draw[dashed, black!45] (4.43,-0.75) -- (4.43,-20.25);
+\draw[dashed, black!45] (7.50,-0.75) -- (7.50,-20.25);
+\draw[dashed, black!45] (10.58,-0.75) -- (10.58,-20.25);
+\draw[dashed, black!45] (13.65,-0.75) -- (13.65,-20.25);
 \node[head] at (1.35,0.55) {Customer /\\Agent};
 \node[head] at (4.43,0.55) {Console or\\Bank Portal};
 \node[head] at (7.50,0.55) {AwaazOnboard\\API};
-\node[head] at (10.58,0.55) {ML Models\\(pyannote, Whisper,\\ECAPA-TDNN)};
+\node[head] at (10.58,0.55) {ML Models\\(pyannote, Whisper,\\ECAPA, XLSR-SLS)};
 \node[head] at (13.65,0.55) {PostgreSQL /\\Voiceprint Store};
 \draw[msg] (4.43,-1.55) -- node[mlab] {POST /authenticate/challenge} (7.50,-1.55);
 \node[act, text width=3.60cm] at (7.50,-2.35) {draw 3 random digits;\\store under session ID};
@@ -29,19 +29,21 @@
 \draw[ret] (7.50,-9.60) -- node[mlab] {authenticated: false} (4.43,-9.60);
 \draw[densely dashed, black!60] (0.02,-9.87) -- (14.98,-9.87);
 \node[font=\scriptsize\itshape, anchor=north west, inner sep=2pt] at (0.02,-9.87) {[exactly one speaker]};
-\draw[msg] (7.50,-10.68) -- node[mlab] {Whisper: transcribe digits} (10.58,-10.68);
-\node[act, text width=3.60cm] at (7.50,-11.48) {fuzzy match vs.\\challenge ($\geq$ 0.80)};
-\draw[msg] (7.50,-12.46) -- node[mlab] {load \{cnic\}\_baseline.pt} (13.65,-12.46);
-\draw[msg] (7.50,-13.06) -- node[mlab] {ECAPA: live embedding} (10.58,-13.06);
-\node[act, text width=3.60cm] at (7.50,-13.87) {max cosine vs. clean and\\telephony templates ($\geq$ 0.2393)};
-\node[act, text width=3.60cm] at (7.50,-15.06) {decision = liveness AND match;\\delete challenge session};
-\draw[msg] (7.50,-16.04) -- node[mlab] {write AuditLog + AuthLog} (13.65,-16.04);
-\draw[ret] (7.50,-16.64) -- node[mlab] {decision, scores, message} (4.43,-16.64);
-\draw[black!70, thin] (0.02,-7.59) rectangle (14.98,-16.91);
+\draw[msg] (7.50,-10.68) -- node[mlab] {deepfake detector: score audio} (10.58,-10.68);
+\node[act, text width=3.60cm] at (7.50,-11.48) {score $>$ threshold = real;\\monitor mode logs only};
+\draw[msg] (7.50,-12.46) -- node[mlab] {Whisper: transcribe digits} (10.58,-12.46);
+\node[act, text width=3.60cm] at (7.50,-13.27) {fuzzy match vs.\\challenge ($\geq$ 0.80)};
+\draw[msg] (7.50,-14.25) -- node[mlab] {load \{cnic\}\_baseline.pt} (13.65,-14.25);
+\draw[msg] (7.50,-14.85) -- node[mlab] {ECAPA: live embedding} (10.58,-14.85);
+\node[act, text width=3.60cm] at (7.50,-15.66) {max cosine vs. clean and\\telephony templates ($\geq$ 0.2393)};
+\node[act, text width=3.60cm] at (7.50,-16.84) {decision = liveness AND match;\\delete challenge session};
+\draw[msg] (7.50,-18.16) -- node[mlab] {write AuditLog, AuthLog,\\deepfake score} (13.65,-18.16);
+\draw[ret] (7.50,-18.76) -- node[mlab] {decision, scores, message} (4.43,-18.76);
+\draw[black!70, thin] (0.02,-7.59) rectangle (14.98,-19.03);
 \node[draw=black!70, fill=greyfill, font=\scriptsize\bfseries, anchor=north west, inner sep=2pt] (tag) at (0.02,-7.59) {alt};
 \node[font=\scriptsize\itshape, anchor=west, inner sep=2pt] at (tag.east) {[not exactly one speaker]};
-\draw[ret] (4.43,-17.63) -- node[mlab] {show result} (1.35,-17.63);
+\draw[ret] (4.43,-19.75) -- node[mlab] {show result} (1.35,-19.75);
 \end{tikzpicture}
-\caption{Sequence diagram: challenge-response verification through the gatekeeper, liveness and biometric stages.}
+\caption{Sequence diagram: challenge-response verification through the gatekeeper, deepfake, liveness and biometric stages.}
 \label{fig:seq_verify}
 \end{figure}

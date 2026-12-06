@@ -69,7 +69,7 @@ Figure~\ref{fig:dfd1} breaks the platform into its five main processes. It also 
 
 \subsection{Data Flow Diagram (Level 2)}
 
-Figure~\ref{fig:dfd2} expands process 5.0, Verify Identity, which is the core of the platform. The gatekeeper (5.2) either passes single-speaker audio to the liveness and voice checks or sends a rejection straight to the decision step (5.5).
+Figure~\ref{fig:dfd2} expands process 5.0, Verify Identity, which is the core of the platform. The gatekeeper (5.2) either passes single-speaker audio on or sends a rejection straight to the decision step (5.6). Single-speaker audio goes to the deepfake detector (5.3), which sends its score to the decision step and then passes the audio to the liveness and voice checks. In monitor mode the score is only recorded, and in enforce mode a suspected fake is rejected at 5.6.
 
 \input{figures/dfd2}
 
