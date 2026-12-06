@@ -1,59 +1,36 @@
 \begin{figure}[!htbp]
 \centering
 \resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[x=0.95cm, y=0.52cm,
-  hb/.style={draw=boxline, fill=boxline!55, rounded corners=1pt},
-  tb/.style={draw=orange!70!black, fill=orange!55, rounded corners=1pt},
-  tl/.style={font=\scriptsize, anchor=east, align=right},
-  ms/.style={draw=black, fill=black, diamond, inner sep=1.6pt}]
-% ---------- tasks: {start month, end month, label, member} (0 = start of January 2026) ----------
-\def\rows{16}
-% month grid
-\foreach \m/\name in {0/Jan,1/Feb,2/Mar,3/Apr,4/May,5/Jun,6/Jul,7/Aug,8/Sep,9/Oct,10/Nov,11/Dec} {
-  \draw[black!15] (\m,0.4) -- (\m,-\rows-0.4);
-  \node[font=\scriptsize\bfseries] at (\m+0.5,1.25) {\name};
-}
-\draw[black!15] (12,0.4) -- (12,-\rows-0.4);
-% summer break
-\fill[black!7] (5,0.4) rectangle (7,-\rows-0.4);
-\node[font=\scriptsize\itshape, text=black!55, rotate=90] at (6,-8.1) {summer break};
-% iteration bands
-\foreach \a/\b/\t in {0/1.5/It.\,1, 1.5/2.5/It.\,2, 2.5/5/It.\,3, 7/8.5/It.\,4, 8.5/9.5/It.\,5, 9.5/11.07/It.\,6} {
-  \draw[draw=black!60, fill=greyfill] (\a,2.05) rectangle (\b,2.75);
-  \node[font=\scriptsize] at ({(\a+\b)/2},2.4) {\t};
-}
-\node[font=\scriptsize\bfseries, anchor=east] at (-0.15,2.4) {Iteration};
-\node[font=\scriptsize\bfseries, anchor=east] at (-0.15,1.25) {2026};
-% bars
-\foreach \i/\a/\b/\lab/\st in {
-  1/0.0/1.5/Requirements and proposal/hb,
-  2/1.0/1.6/Pretrained ECAPA-TDNN set-up/hb,
-  3/1.5/2.2/Telephony simulator and baseline/hb,
-  4/2.0/2.5/ECAPA fine-tuning and enrollment/hb,
-  5/2.5/4.2/Gatekeeper and active liveness/hb,
-  6/3.6/4.3/{FastAPI backend, database and auth}/hb,
-  7/4.0/4.6/First web frontend/tb,
-  8/4.0/4.4/FYP-I report/hb,
-  9/7.0/8.5/Next.js enterprise console/tb,
-  10/7.5/8.5/Frontend--backend integration/hb,
-  11/8.5/9.0/Access control and forensic logs/hb,
-  12/8.6/9.5/Console logs and settings pages/tb,
-  13/9.0/9.3/FinSecure bank backend and portal/hb,
-  14/9.1/9.4/Docker deployment/hb,
-  15/10.7/11.07/{Deepfake detector (XLSR-SLS)}/hb,
-  16/9.5/11.07/{Testing, evaluation and final report}/hb} {
-  \node[tl] at (-0.15,-\i) {\lab};
-  \draw[\st] (\a,-\i+0.32) rectangle (\b,-\i-0.32);
-}
-% milestones
-\node[ms] at (2.47,0) {}; \node[font=\tiny, anchor=south] at (2.47,0.15) {Mid eval};
-\node[ms] at (4.27,0) {}; \node[font=\tiny, anchor=south] at (4.27,0.15) {FYP-I report};
-\node[ms] at (11.07,0) {}; \node[font=\tiny, anchor=south] at (11.07,0.15) {Final report};
-% legend
-\draw[hb] (0.2,-17.3) rectangle (0.7,-17.75); \node[font=\scriptsize, anchor=west] at (0.75,-17.52) {Haseeb Sultan};
-\draw[tb] (3.2,-17.3) rectangle (3.7,-17.75); \node[font=\scriptsize, anchor=west] at (3.75,-17.52) {Tooba};
-\node[ms] at (5.6,-17.52) {}; \node[font=\scriptsize, anchor=west] at (5.75,-17.52) {Milestone};
+\begin{tikzpicture}[x=2.6cm, y=1.05cm,
+  done/.style={draw=green!45!black, fill=green!35, rounded corners=2pt, font=\scriptsize\bfseries},
+  drop/.style={draw=black!55, dashed, fill=black!6, rounded corners=2pt, font=\scriptsize\bfseries, text=black!60},
+  task/.style={font=\small\bfseries, anchor=west},
+  sub/.style={font=\scriptsize, anchor=west, text=black!70}]
+% header
+\fill[greyfill] (-2.55,0.45) rectangle (4,1.15);
+\node[font=\scriptsize\bfseries, anchor=west] at (-2.5,0.8) {TASK};
+\foreach \q/\t in {0/{Q1 (Jan--Mar)},1/{Q2 (Apr--Jun)},2/{Q3 (Jul--Sep)},3/{Q4 (Oct--Dec)}}
+  \node[font=\scriptsize\bfseries] at (\q+0.5,0.8) {\t};
+\foreach \x in {0,1,2,3,4} \draw[black!25] (\x,1.15) -- (\x,-4.55);
+\draw[black!25] (-2.55,1.15) rectangle (4,-4.55);
+\foreach \y in {0.45,-0.55,-1.55,-2.55,-3.55} \draw[black!25] (-2.55,\y) -- (4,\y);
+% rows
+\node[task] at (-2.5,0.12) {Biometric Core};
+\node[sub]  at (-2.5,-0.22) {ECAPA-TDNN engine and Urdu biometric research};
+\node[done] at (0.5,-0.05) [minimum width=2.3cm, minimum height=5mm] {COMPLETED};
+\node[task] at (-2.5,-0.88) {Intelligence Layer};
+\node[sub]  at (-2.5,-1.22) {Whisper prompt engine and pyannote gatekeeper};
+\node[done] at (1.5,-1.05) [minimum width=2.3cm, minimum height=5mm] {COMPLETED};
+\node[task] at (-2.5,-1.88) {Integration and UX};
+\node[sub]  at (-2.5,-2.22) {Frontend redesign, console and bank integration};
+\node[done] at (2.5,-2.05) [minimum width=2.3cm, minimum height=5mm] {COMPLETED};
+\node[task] at (-2.5,-2.88) {Advanced Security};
+\node[sub]  at (-2.5,-3.22) {Deepfake and spoofing defence};
+\node[done] at (3.5,-3.05) [minimum width=2.3cm, minimum height=5mm] {COMPLETED};
+\node[task, text=black!60] at (-2.5,-3.88) {Voice Agent Fine-tuning};
+\node[sub]  at (-2.5,-4.22) {Replaced by a rule-based Urdu command parser};
+\node[drop] at (3.5,-4.05) [minimum width=2.3cm, minimum height=5mm] {DESCOPED};
 \end{tikzpicture}}
-\caption{Gantt chart of the development work of the two Computer Science members across FYP-I and FYP-II.}
+\caption{Gantt chart of the project by quarter of 2026. The planned voice agent fine-tuning was descoped in Q4 so that the time could go to the deepfake defence.}
 \label{fig:gantt}
 \end{figure}

@@ -29,10 +29,15 @@ The current system is a working prototype, and several limits should be understo
     \item \textbf{No challenge on banking commands.} Continuous verification checks the voice of every command but does not ask for a fresh challenge, so a recording of the owner saying a small command could be replayed. The spoken confirmation limits this risk for large transfers.
     \item \textbf{Demonstration elements.} The public partner endpoint on the API page returns a simulated response, partner API keys are not yet issued, the FinSecure password tab is a demonstration only, and part of the transaction history shown in the portal is sample data.
     \item \textbf{Deepfake detector in monitor mode only.} The detector runs in the live service but, by default, only records its score, because its threshold has not yet been calibrated for real calls. It was tested against one modern cloning tool and simulated telephone audio, and the second model lost some accuracy on clean VITS fakes (Section~\ref{sec:df_integration}).
+    \item \textbf{No real-world field testing.} All tests were run by the team in a lab setting, with browser recordings and simulated phone lines. The system has not been tried by real bank customers, on real calls, over a longer period.
+    \item \textbf{Limited range of devices.} Recordings came from a small number of laptops and smartphones. Feature phones, landlines, cheap handsets, headsets and noisy places such as markets or roads were not tested, and these can change how a voice sounds.
+    \item \textbf{No bank or telecom partner.} FinSecure is a mock bank. Without a real bank or mobile operator, there was no access to real customer journeys, call-centre systems, real fraud cases or the operator's phone network.
+    \item \textbf{Regulatory approval not sought.} A live deployment would need State Bank of Pakistan approval, for example through its regulatory sandbox, and formal consent and data-protection processes for storing biometric data. These were outside the scope of a student project.
+    \item \textbf{Voice agent descoped.} The planned fine-tuned AI voice agent was not built. FinSecure understands only a fixed set of balance and transfer commands through a rule-based Urdu parser.
     \item \textbf{Single-instance processing.} Model inference runs inside the web server's request handlers, so one instance effectively processes verification requests one at a time.
 \end{itemize}
 
-\section{Future Work}
+\section{Future Work}\label{sec:future_work}
 
 The next steps focus on moving from a strong prototype to a service that could be piloted with a real institution:
 
@@ -44,6 +49,11 @@ The next steps focus on moving from a strong prototype to a service that could b
     \item \textbf{Adaptive, risk-based thresholds:} let the partner send a risk level with each request, so that a balance check can use a more relaxed threshold while a large transfer to a new recipient uses a much stricter one.
     \item \textbf{Challenges for banking commands:} add a short spoken code to each command, or bind each recording to a one-time server nonce, so that recorded commands cannot be replayed.
     \item \textbf{Production hardening:} move sessions to a shared store with expiry, serve all traffic over HTTPS, encrypt voiceprints at rest, issue real API keys to partners, take every identity from the session, and run model inference in separate worker processes so that several requests can be served at once.
+    \item \textbf{Field pilot with a partner bank:} run a supervised pilot with a bank or microfinance institution, first with staff volunteers and then with consenting customers, and measure how often genuine customers are rejected and how long verification takes on real calls.
+    \item \textbf{Telecom collaboration:} work with a mobile operator to test over its live network and SIP trunks, so that real codecs, dropped packets and network switching are covered.
+    \item \textbf{Device test lab:} build a set of test devices, including feature phones, low-cost Android phones, landlines and headsets, and record each test speaker on every device and in noisy places.
+    \item \textbf{Regulatory sandbox:} apply to the State Bank of Pakistan regulatory sandbox, and put in place customer consent, data-protection and biometric-retention policies before any live use.
+    \item \textbf{Fine-tuned voice agent:} replace the rule-based command parser with a fine-tuned Urdu voice agent that can handle free conversation, bill payments and more account questions, while keeping per-command voice re-verification.
     \item \textbf{More languages:} extend the digit challenge and the voice assistant to Punjabi, Sindhi and Pashto so the service can reach more of Pakistan's population.
     \item \textbf{Federated learning across banks:} as more institutions join, train the speaker model on each bank's own data and share only model updates, so that customer audio never leaves the institution that collected it.
 \end{itemize}
