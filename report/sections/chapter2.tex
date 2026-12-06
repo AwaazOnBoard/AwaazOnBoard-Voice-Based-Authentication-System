@@ -235,7 +235,7 @@ Figure~\ref{fig:usecase} shows the main use cases and the actors involved in eac
 \ucfield{Includes}{Prepare Audio, Score Deepfake Risk, Log Attempt.}
 \ucfield{Frequency of Use}{High: it runs on every attempt that passes the gatekeeper.}
 \ucfield{Constraints and Special Requirements}{It must run after the gatekeeper, because the model rates silence and plain noise as real speech. The default threshold comes from the development set and has not yet been calibrated on real call recordings, so the default mode is monitor.}
-\ucfield{Assumptions}{The detector was trained on older text-to-speech fakes and one modern cloning tool. Other cloning tools may score differently (Chapter~\ref{chap:deepfake}).}
+\ucfield{Assumptions}{The detector was trained on older text-to-speech fakes and one modern cloning tool. Other cloning tools may score differently (Section~\ref{sec:deepfake}).}
 \ucfield{Notes and Issues}{On the evaluation sets, the detector separates real speech from fakes well on older text-to-speech attacks and less well on telephone-quality modern clones. It is an extra layer, not a replacement for the liveness challenge or the voice match.}
 \end{usecase}
 

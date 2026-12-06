@@ -45,7 +45,7 @@ When a verification request arrives at \ep{/\allowbreak{}authenticate/\allowbrea
 
 If the gatekeeper passes, both the liveness check and the voice match run, and the decision requires both to pass. Running both, even when liveness has already failed, is deliberate. The log then shows whether a rejected attempt had the right voice with the wrong digits, which points to a replayed recording, or the right digits with the wrong voice, which points to an impostor. After the decision, the API deletes the challenge session, writes the log entries and removes the temporary audio files.
 
-The continuous mode (\ep{/\allowbreak{}authenticate/\allowbreak{}continuous}) reuses the gatekeeper and the voice match but skips the digit challenge, because it checks free speech such as a banking command. FinSecure calls it for every command, so the identity of the speaker is confirmed again each time money could move, not just at login. The deepfake detector developed in Chapter~\ref{chap:deepfake} runs directly after the gatekeeper in both modes. By default it only records its score (Section~\ref{sec:df_integration}).
+The continuous mode (\ep{/\allowbreak{}authenticate/\allowbreak{}continuous}) reuses the gatekeeper and the voice match but skips the digit challenge, because it checks free speech such as a banking command. FinSecure calls it for every command, so the identity of the speaker is confirmed again each time money could move, not just at login. The deepfake detector described in Section~\ref{sec:deepfake} runs directly after the gatekeeper in both modes. By default it only records its score.
 
 \subsection{Deployment View}
 
