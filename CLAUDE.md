@@ -44,6 +44,7 @@ bank-backend/bank_main.py     FinSecure API (port 8001): login proxy, Whisper AS
 frontend/               Awaaz enterprise console (port 3000); /api/* is rewritten to the backend
 bank-frontend/          FinSecure portal (port 3001); a single 1700-line page.tsx that calls :8000 and :8001 directly
 deepfake/               anti-spoofing (XLSR-SLS) pipeline run on Colab: config.json, scripts/, model/ (HF port), colab/AwaazDeepfake.ipynb
+tests/                  pytest suite (unit/, deepfake/, component/) + manual system checklist + saved results
 report/                 FYP-II final report, LaTeX on the FAST Development template (deepfake defence = Section 4.4)
 LLM_HANDOFF/            older (2026-10-05) hand-off notes, superseded by docs/
 docker-compose.yml, start.bat, .env.example
@@ -71,7 +72,8 @@ cd bank-frontend && npm install && npm run dev -- -p 3001
   Bank seed accounts: `1111111111111` (Haseeb Sultan), `3333333333333` (Ayesha Siddiqui), PKR 50,000 each.
 
 ## Test / lint / build
-- **There is no test suite** (old `backend/Tests/` was deleted). Don't write or run tests unless asked.
+- **Test suite:** `tests/` (pytest; see `tests/README.md`). From the repo root with the backend venv: `python -m pytest tests`
+  (UT-01–UT-15 + DF-01–DF-05, no models, no real DB). `-m slow` runs CT-01 (real Whisper). Manual ST cases: `tests/system/SYSTEM_TESTS.md`.
 - Frontends: `npm run lint`, `npm run build`. Backends: no linter is configured.
 
 ## Conventions
