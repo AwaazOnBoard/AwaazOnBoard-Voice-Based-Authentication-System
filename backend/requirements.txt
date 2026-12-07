@@ -16,6 +16,7 @@ openai-whisper==20250625      # liveness ASR (Whisper "small")
 pyannote.audio==3.1.1         # Gatekeeper speaker diarization (needs HF_TOKEN in .env)
 speechbrain==0.5.16           # ECAPA-TDNN speaker embeddings
 huggingface_hub==0.22.2       # pinned: newer releases drop `use_auth_token`, which speechbrain 0.5's fetcher still passes
+transformers==4.40.2          # deepfake detector (XLSR-SLS on wav2vec2); tested with torch 2.1 + hub 0.22.2
 
 # --- Audio I/O ---
 soundfile==0.13.1

@@ -1,0 +1,36 @@
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[x=2.6cm, y=1.05cm,
+  done/.style={draw=green!45!black, fill=green!35, rounded corners=2pt, font=\scriptsize\bfseries},
+  drop/.style={draw=black!55, dashed, fill=black!6, rounded corners=2pt, font=\scriptsize\bfseries, text=black!60},
+  task/.style={font=\small\bfseries, anchor=west},
+  sub/.style={font=\scriptsize, anchor=west, text=black!70}]
+% header
+\fill[greyfill] (-2.55,0.45) rectangle (4,1.15);
+\node[font=\scriptsize\bfseries, anchor=west] at (-2.5,0.8) {TASK};
+\foreach \q/\t in {0/{Q1 (Jan--Mar)},1/{Q2 (Apr--Jun)},2/{Q3 (Jul--Sep)},3/{Q4 (Oct--Dec)}}
+  \node[font=\scriptsize\bfseries] at (\q+0.5,0.8) {\t};
+\foreach \x in {0,1,2,3,4} \draw[black!25] (\x,1.15) -- (\x,-4.55);
+\draw[black!25] (-2.55,1.15) rectangle (4,-4.55);
+\foreach \y in {0.45,-0.55,-1.55,-2.55,-3.55} \draw[black!25] (-2.55,\y) -- (4,\y);
+% rows
+\node[task] at (-2.5,0.12) {Biometric Core};
+\node[sub]  at (-2.5,-0.22) {ECAPA-TDNN engine and Urdu biometric research};
+\node[done] at (0.5,-0.05) [minimum width=2.3cm, minimum height=5mm] {COMPLETED};
+\node[task] at (-2.5,-0.88) {Intelligence Layer};
+\node[sub]  at (-2.5,-1.22) {Whisper prompt engine and pyannote gatekeeper};
+\node[done] at (1.5,-1.05) [minimum width=2.3cm, minimum height=5mm] {COMPLETED};
+\node[task] at (-2.5,-1.88) {Integration and UX};
+\node[sub]  at (-2.5,-2.22) {Frontend redesign, console and bank integration};
+\node[done] at (2.5,-2.05) [minimum width=2.3cm, minimum height=5mm] {COMPLETED};
+\node[task] at (-2.5,-2.88) {Advanced Security};
+\node[sub]  at (-2.5,-3.22) {Deepfake and spoofing defence};
+\node[done] at (3.5,-3.05) [minimum width=2.3cm, minimum height=5mm] {COMPLETED};
+\node[task, text=black!60] at (-2.5,-3.88) {Voice Agent Fine-tuning};
+\node[sub]  at (-2.5,-4.22) {Descoped in favour of the deepfake defence};
+\node[drop] at (3.5,-4.05) [minimum width=2.3cm, minimum height=5mm] {DESCOPED};
+\end{tikzpicture}}
+\caption{Gantt chart of the project by quarter of 2026. The planned voice agent fine-tuning was descoped in Q4 so that the time could go to the deepfake defence.}
+\label{fig:gantt}
+\end{figure}

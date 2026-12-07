@@ -1,0 +1,77 @@
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  uc/.style={draw=boxline, fill=boxfill, ellipse, align=center, font=\footnotesize, minimum width=33mm, minimum height=10mm, inner sep=1pt},
+  ucin/.style={uc, fill=mlfill, minimum width=30mm},
+  assoc/.style={draw=black!70, thin},
+  rel/.style={-{Stealth[length=2mm]}, dashed, draw=black!70, thin},
+  rlab/.style={font=\scriptsize\itshape, fill=white, inner sep=1pt},
+  actor/.pic={
+    \draw[thick] (0,0.62) circle (0.17);
+    \draw[thick] (0,0.45) -- (0,0.05);
+    \draw[thick] (-0.28,0.33) -- (0.28,0.33);
+    \draw[thick] (0,0.05) -- (-0.2,-0.3);
+    \draw[thick] (0,0.05) -- (0.2,-0.3);
+  }
+]
+% ---------------- AwaazOnboard system ----------------
+\node[draw=black!80, thick, minimum width=106mm, minimum height=106mm, anchor=north west, label={[font=\small\bfseries, anchor=north]north:AwaazOnboard Identity Platform}] (sysA) at (2.6,13.6) {};
+\node[uc] (uc1) at (5.0,12.3) {Sign Up / Log In};
+\node[uc] (uc2) at (5.0,10.6) {Enroll Customer Voice};
+\node[uc] (uc3) at (5.0,8.3) {Verify Caller Identity};
+\node[uc] (uc4) at (5.0,6.1) {Review Dashboard\\and Forensic Logs};
+\node[uc] (uc7) at (5.0,4.5) {Manage Profile\\and Settings};
+
+\node[ucin] (i1) at (10.4,12.3) {Simulate Telephone\\Channel};
+\node[ucin] (i0) at (10.4,11.0) {Extract 192-d\\Embedding};
+\node[ucin] (i2) at (10.4,9.8) {Screen Speakers\\(Gatekeeper)};
+\node[ucin, fill=warnfill] (i7) at (10.4,8.65) {Detect Cloned Voice\\(Deepfake)};
+\node[ucin] (i3) at (10.4,7.5) {Check Digit\\Challenge};
+\node[ucin] (i4) at (10.4,6.35) {Match Voiceprint};
+\node[ucin] (i5) at (10.4,5.2) {Log Attempt};
+\node[uc] (i6) at (10.4,3.95) {Continuous\\Re-verification};
+
+% ---------------- FinSecure system ----------------
+\node[draw=black!80, thick, minimum width=106mm, minimum height=33mm, anchor=north west, label={[font=\small\bfseries, anchor=south]south:FinSecure Mock Bank (Partner System)}] (sysB) at (2.6,2.7) {};
+\node[uc] (uc5) at (5.0,1.95) {Voice Login};
+\node[uc] (uc6) at (5.0,0.55) {Voice Banking\\Command};
+\node[ucin] (e1) at (10.4,0.55) {Confirm High-Value\\Transfer};
+
+% ---------------- actors ----------------
+\pic at (0.4,10.2) {actor}; \node[font=\footnotesize, align=center] at (0.4,9.55) {Agent};
+\coordinate (Agent) at (0.75,10.35);
+\pic at (0.4,6.0) {actor}; \node[font=\footnotesize, align=center] at (0.4,5.25) {Super\\Administrator};
+\coordinate (Admin) at (0.75,6.15);
+\pic at (0.4,1.6) {actor}; \node[font=\footnotesize, align=center] at (0.4,0.95) {Customer};
+\coordinate (Cust) at (0.75,1.75);
+
+% associations
+\draw[assoc] (Agent) -- (uc1.west);
+\draw[assoc] (Agent) -- (uc2.west);
+\draw[assoc] (Agent) -- (uc3.west);
+\draw[assoc] (Agent) -- (uc4.west);
+\draw[assoc] (Agent) -- (uc7.west);
+\draw[assoc] (Admin) -- (uc1.west);
+\draw[assoc] (Admin) -- (uc4.west);
+\draw[assoc] (Cust) -- (uc3.west);
+\draw[assoc] (Cust) -- (uc5.west);
+\draw[assoc] (Cust) -- (uc6.west);
+
+% include / extend
+\draw[rel] (uc2.east) -- node[rlab, pos=0.5]{include} (i1.west);
+\draw[rel] (uc2.east) -- (i0.west);
+\draw[rel] (uc3.east) -- (i2.west);
+\draw[rel] (uc3.east) -- (i7.west);
+\draw[rel] (uc3.east) -- node[rlab, pos=0.5]{include} (i3.west);
+\draw[rel] (uc3.east) -- (i4.west);
+\draw[rel] (uc3.east) -- (i5.west);
+\draw[rel] (i6.east) -- ++(0.45,0) |- (i2.east);
+\draw[rel] (i6.east) -- ++(0.45,0) |- (i7.east);
+\draw[rel] (i6.east) -- ++(0.45,0) |- (i4.east);
+\draw[rel] (uc5.east) -- ++(0.7,0) |- node[rlab, pos=0.12]{include} ([yshift=-1.5mm]uc3.east);
+\draw[rel] ([yshift=1.5mm]uc6.east) -- ++(1.4,0) |- node[rlab, pos=0.62]{include} (i6.west);
+\draw[rel] (e1.west) -- node[rlab]{extend} ([yshift=-1.5mm]uc6.east);
+\end{tikzpicture}
+\caption{AwaazOnboard use case diagram showing the console, verification and FinSecure use cases with their actors. The shaded use case, Detect Cloned Voice, is the deepfake check (UC-09).}
+\label{fig:usecase}
+\end{figure}

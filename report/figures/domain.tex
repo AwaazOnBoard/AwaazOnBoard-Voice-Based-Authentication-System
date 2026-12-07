@@ -1,0 +1,46 @@
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  cls/.style={draw=boxline, rectangle split, rectangle split parts=2, fill=boxfill, font=\scriptsize, text width=40mm, align=left, inner sep=3pt, anchor=north},
+  mem/.style={cls, fill=mlfill},
+  bank/.style={cls, fill=dbfill},
+  as/.style={draw=black!75, thick},
+  ml/.style={font=\scriptsize, fill=white, inner sep=1pt},
+]
+\newcommand{\cname}[1]{\centering\textbf{#1}}
+% row 1
+\node[cls] (user) at (0,0) {\cname{User (Agent)}\nodepart{second}user\_id = CNIC (PK)\\full\_name, email\\hashed\_password\\phone\_number, network\_operator\\failed\_attempts, locked\_out};
+\node[cls] (enr) at (5.4,0) {\cname{Enrollment (staff)}\nodepart{second}user\_id (FK, unique)\\template\_uri\\embedding\_dim = 192\\status};
+\node[cls] (audit) at (10.8,0) {\cname{AuditLog}\nodepart{second}user\_id (FK)\\coercion\_detected\\expected\_challenge, transcribed\_text\\liveness\_passed, biometric\_score\\status (GRANTED / DENIED\_*)};
+% row 2
+\node[cls] (cust) at (0,-4.2) {\cname{Customer}\nodepart{second}customer\_id = CNIC (PK)\\full\_name, phone\_number\\network\_operator, imei\\admin\_user\_id (FK, owner)};
+\node[cls] (cenr) at (5.4,-4.2) {\cname{CustomerEnrollment}\nodepart{second}customer\_id (FK, unique)\\template\_uri\\embedding\_dim = 192\\status (ACTIVE)};
+\node[cls] (vp) at (10.8,-4.2) {\cname{Voiceprint (.pt file)}\nodepart{second}clean : float[192]\\telephony : float[192]};
+% row 3
+\node[bank] (acc) at (0,-8.2) {\cname{Account (FinSecure)}\nodepart{second}cnic (PK)\\full\_name\\balance (PKR)};
+\node[cls] (alog) at (5.4,-8.2) {\cname{AuthLog}\nodepart{second}session\_id, cnic\\status (PASS / FAIL)\\liveness\_score, match\_confidence\\failure\_reason\\latency\_ms, timestamp};
+\node[cls] (slog) at (10.8,-11.8) {\cname{SpoofLog}\nodepart{second}session\_id, cnic, endpoint\\mode, score, threshold\\verdict, blocked\\model, latency\_ms, timestamp};
+\node[mem] (chal) at (10.8,-8.2) {\cname{ChallengeSession (memory)}\nodepart{second}session\_id (UUID)\\digits : int[3]};
+% row 4
+\node[bank] (txn) at (0,-11.8) {\cname{Transaction (FinSecure)}\nodepart{second}reference (FS\ldots)\\direction, category\\counterparty, amount\\balance\_after, transcript};
+\node[mem] (pend) at (5.4,-11.8) {\cname{PendingTransfer (memory)}\nodepart{second}token (one-time)\\amount, recipient\\expires\_at (+120 s)\\attempts ($\leq$ 3)};
+
+% associations
+\draw[as] (user.east |- 0,-1.0) -- node[ml, above]{1 \hfill 0..1} (enr.west |- 0,-1.0);
+\draw[as] (user.north) -- ++(0,0.4) -| node[ml, pos=0.2, above]{1 \quad writes \quad 0..*} (audit.north);
+\draw[as] (user.south) -- node[ml, right]{1 owns 0..*} (cust.north);
+\draw[as] (cust.east |- 0,-5.0) -- node[ml, above]{1 \qquad 0..1} (cenr.west |- 0,-5.0);
+\draw[as] (cenr.east |- 0,-5.0) -- node[ml, above]{stored in} (vp.west |- 0,-5.0);
+\draw[as] (enr.east |- 0,-1.0) -- ++(0.35,0) |- node[ml, pos=0.75, above]{} ([yshift=-1.5mm]vp.west |- 0,-4.6);
+\draw[as] (cust.south) -- node[ml, right]{same CNIC\quad 1 -- 0..1} (acc.north);
+\draw[as] (cust.east |- 0,-6.0) -- node[ml, above, pos=0.35]{1} (2.95,-6.0) -- (2.95,-9.6) -- node[ml, above]{0..*} (alog.west |- 0,-9.6);
+\node[ml, rotate=90, font=\tiny] at (2.95,-7.2) {by CNIC};
+\draw[as] (chal.west |- 0,-9.2) -- node[ml, above]{1 \quad 0..1} (alog.east |- 0,-9.2);
+\draw[as] (acc.south) -- node[ml, right]{1 records 0..*} (txn.north);
+\draw[as] (alog.east |- 0,-10.3) -- node[ml, above]{1 \quad scored by \quad 0..1} (slog.north |- 0,-10.3) -- (slog.north);
+\draw[as] (acc.east |- 0,-9.2) -- node[ml, above]{1} (2.5,-9.2) -- (2.5,-12.6) -- node[ml, above]{0..1} (pend.west |- 0,-12.6);
+\end{tikzpicture}}
+\caption{UML domain model of the main entities. Blue classes are stored in PostgreSQL or on disk, green classes belong to the FinSecure ledger, SpoofLog stores the deepfake detector's score for an attempt, and purple classes exist only in memory while a request or confirmation is in progress.}
+\label{fig:domain}
+\end{figure}

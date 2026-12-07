@@ -139,9 +139,6 @@ def seed_database() -> None:
             if not acc:
                 db.add(Account(**seed))
                 print(f"🌱 Seeded account: {seed['cnic']} ({seed['full_name']}, PKR {seed['balance']:,.0f})")
-            elif acc.full_name != seed["full_name"]:
-                acc.full_name = seed["full_name"]
-                print(f"🌱 Renamed account holder: {seed['cnic']} -> {seed['full_name']}")
         db.commit()
     finally:
         db.close()
@@ -984,6 +981,18 @@ def build_forensics(awaaz_body, channel: str) -> dict:
     no_speech = gatekeeper_passed is False and "reject: no human speech" in m
     replay = "replay" in m
 
+    # Deepfake detector (XLSR-SLS). Runs after the Gatekeeper; enforce mode rejects, monitor only reports.
+    spoof = body.get("spoof_check") if isinstance(body.get("spoof_check"), dict) else None
+    spoof_blocked = bool(spoof and spoof.get("blocks")) or "deepfake suspected" in m
+    if gatekeeper_passed is False:
+        deepfake_state = "skipped"
+    elif not spoof or not spoof.get("available") or spoof.get("score") is None:
+        deepfake_state = "not_evaluated"
+    elif spoof.get("verdict") == "real":
+        deepfake_state = "pass"
+    else:
+        deepfake_state = "fail" if spoof_blocked else "flagged"
+
     raw = body.get("raw_similarity")
     if raw is None and gatekeeper_passed and body.get("similarity_score") is not None:
         raw = _raw_cosine_from_ux(float(body["similarity_score"]))
@@ -998,8 +1007,12 @@ def build_forensics(awaaz_body, channel: str) -> dict:
             challenge_passed = None
     else:
         challenge_passed = None  # no challenge on per-command re-auth
+    if spoof_blocked:
+        challenge_passed = None  # enforce-mode deepfake block: the challenge was never evaluated
 
     flags: list[str] = []
+    if spoof_blocked:
+        flags.append("Deepfake suspected")
     if multiple_speakers:
         flags.append("Multiple speakers")
     if no_speech:
@@ -1024,16 +1037,24 @@ def build_forensics(awaaz_body, channel: str) -> dict:
         "replay_defence": (
             "fail" if replay
             else "not_evaluated" if channel == "command"
-            else "skipped" if gatekeeper_passed is False
+            else "skipped" if gatekeeper_passed is False or spoof_blocked
             else state(challenge_passed)
         ),
         "voiceprint": "skipped" if raw is None else ("pass" if raw >= threshold else "fail"),
+        "deepfake": "fail" if spoof_blocked and deepfake_state != "skipped" else deepfake_state,
     }
 
     # Spec field: live, single human speaker AND (for login) the random challenge passed.
-    liveness_passed = bool(gatekeeper_passed) and (challenge_passed is not False)
+    liveness_passed = bool(gatekeeper_passed) and (challenge_passed is not False) and not spoof_blocked
 
-    if multiple_speakers:
+    if spoof_blocked:
+        score_txt = f"{float(spoof['score']):+.2f} " if spoof and spoof.get("score") is not None else ""
+        primary, explanation = "Deepfake suspected", (
+            f"The XLSR-SLS anti-spoofing model gave this recording a real-speech score of {score_txt}"
+            "which is not above its decision threshold, so it was treated as possibly synthetic (AI-cloned) "
+            "speech and stopped before the challenge and voiceprint were checked."
+        )
+    elif multiple_speakers:
         n = multi.group(1) if multi else "2+"
         primary, explanation = "Multiple speakers", (
             f"The Gatekeeper's speaker-diarization model (pyannote) found {n} distinct voices in the recording. "
@@ -1083,6 +1104,7 @@ def build_forensics(awaaz_body, channel: str) -> dict:
         "primary_factor": primary,
         "explanation": explanation,
         "awaaz_message": message,
+        "spoof": spoof,
     }
 
 
@@ -1242,10 +1264,25 @@ async def bank_login(
             detail="Voice verified, but no bank account is linked to this CNIC.",
         )
 
+    # Use the name the customer was registered with in Awaaz (the identity provider owns it).
+    try:
+        reg_name = (awaaz_resp.json().get("customer_name") or "").strip()
+    except ValueError:
+        reg_name = ""
+    if reg_name and reg_name != account.full_name:
+        account.full_name = reg_name
+        db.commit()
+
+    try:
+        spoof_check = awaaz_resp.json().get("spoof_check")
+    except ValueError:
+        spoof_check = None
+
     return {
         "status": "AUTHENTICATED",
         "session_id": session_id,
         "account": account_to_dict(account),
+        "spoof_check": spoof_check,   # deepfake detector result, shown on the dashboard
     }
 
 

@@ -1,0 +1,37 @@
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  tl/.style={font=\scriptsize, align=center, fill=white, inner sep=1pt},
+  sa/.style={-{Stealth[length=2mm]}, thick, draw=black!75}]
+\fill (0,0) circle (1.4mm) coordinate (init);
+\node[st, minimum width=24mm] (idle) at (2.6,0) {Logged In\\(waiting)};
+\node[st] (ver) at (7.0,0) {Verifying\\Speaker};
+\node[st] (und) at (11.6,0) {Understanding\\Command};
+\node[st, fill=warnfill] (blk) at (7.0,-2.0) {Blocked};
+\node[st] (bal) at (11.6,2.4) {Balance\\Reported};
+\node[st] (wait) at (11.6,-3.8) {Awaiting Spoken\\Confirmation};
+\node[st] (exe) at (15.8,0) {Executing\\Transfer};
+\node[st, fill=dbfill] (done) at (15.8,2.4) {Completed};
+\node[st, fill=warnfill] (can) at (5.4,-3.8) {Cancelled};
+
+\draw[sa] (init) -- node[tl, above]{voice\\login} (idle);
+\draw[sa] (idle) -- node[tl, above]{command\\recorded} (ver);
+\draw[sa] (ver) -- node[tl, above]{voice matches} (und);
+\draw[sa] (ver) -- node[tl, right]{voice mismatch or\\service unreachable} (blk);
+\draw[sa] (blk) -| node[tl, pos=0.3, below]{reply with reason} (idle.south);
+\draw[sa] (und) -- node[tl, right]{balance intent} (bal);
+\draw[sa] (bal.west) -| node[tl, pos=0.3, above]{reply in English and Urdu} ([xshift=3mm]idle.north);
+\draw[sa] ([xshift=-6mm]und.north) |- node[tl, pos=0.75, below]{no amount, negated or unclear: ask to repeat} ([yshift=1.2cm]idle.north) -- (idle.north);
+\draw[sa] (done.north) |- node[tl, pos=0.75, above]{reply with reference and new balance} ([shift={(-3mm,3.7cm)}]idle.north) -- ([xshift=-3mm]idle.north);
+\draw[sa] (und) -- node[tl, above]{transfer\\$<$ PKR 10,000} (exe);
+\draw[sa] (und) -- node[tl, right]{transfer $\geq$ PKR 10,000:\\limits checked,\\token issued (120 s)} (wait);
+\draw[sa] (wait.east) -| node[tl, pos=0.25, below]{confirmation heard and\\voice re-verified} (exe.south);
+\draw[sa] (wait.south) .. controls +(0.9,-1.2) and +(-0.9,-1.2) .. node[tl, below]{unclear reply (fewer than 3 attempts)} (wait.south);
+\draw[sa] (wait) -- node[tl, above]{negation, third unclear\\reply, token expired\\or voice mismatch} (can);
+\draw[sa] (exe) -- node[tl, right]{atomic debit\\succeeds} (done);
+\draw[sa] (can.west) -| node[tl, pos=0.3, below]{no money moved} ([xshift=-7mm]idle.south);
+\end{tikzpicture}}
+\caption{State transition diagram for a FinSecure voice command, including the spoken confirmation step for high-value transfers.}
+\label{fig:state_transfer}
+\end{figure}

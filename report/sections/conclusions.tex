@@ -1,0 +1,60 @@
+\chapter{Conclusions and Future Work}
+
+This chapter summarises what the project achieved, states the limits of the current system plainly, and outlines how the work could be taken further.
+
+\section{Conclusion}
+
+Banks and telecom operators in Pakistan still rely heavily on PINs, one-time passwords and security questions to identify callers. These methods confirm what a caller knows or holds, not who the caller is, and they leave customers exposed to social engineering and account takeover. AwaazOnboard was built to show that voice can serve as a practical, stronger alternative for Urdu-speaking customers, even over telephone-quality audio.
+
+The finished system meets the goals set at the start of the project. Every verification passes through stages that each answer a different question:
+\begin{itemize}
+    \item The pyannote gatekeeper asks whether exactly one person is speaking.
+    \item The Whisper liveness check asks whether that person is answering this challenge right now.
+    \item The fine-tuned ECAPA-TDNN model asks whether the voice belongs to the enrolled customer.
+    \item The XLSR-SLS deepfake detector asks whether the voice is human or cloned. By default it records its answer without changing the decision.
+\end{itemize}
+The multi-template enrollment, which stores both a clean template and a simulated telephone template for each customer, directly addresses the mismatch between enrollment and phone calls that limits most voice systems.
+
+Around this pipeline, the second phase delivered a complete platform. Agents have their own accounts and can only see the customers they enrolled, while the super administrator sees everything. Every attempt is logged with its scores, the stage that stopped it and the time it took, so staff can see exactly why a caller was accepted or rejected. FinSecure shows the platform in use: customers log in by voice, give balance and transfer commands in Urdu, and every command is checked again against their voiceprint. Large transfers need a separate spoken confirmation, and the ledger can never be overdrawn.
+
+The tests support these claims. Fine-tuning with a triplet loss and multi-template enrollment reduced the speaker model's equal error rate on telephone audio from 12.96\% for the pretrained English model to 9.37\%. All fifteen unit tests of the core logic passed. In the component test of the liveness stage with the real Whisper model, 29 of 30 correct 8~kHz answers were accepted and none of 30 replayed answers got through. The deepfake work showed both what is possible and what remains open. Fine-tuning the XLSR-SLS detector with channel augmentation reduced its error on Urdu text-to-speech fakes over telephone audio from 26.0\% to 10.7\%. Against modern voice clones, the first model was near chance, and retraining with modern clones brought the telephone error down to about 19\%. Finally, the whole system runs offline from five Docker containers on an ordinary CPU, which shows that this kind of voice verification is within reach of institutions that cannot send customer audio to cloud services.
+
+\section{Limitations}
+
+The current system is a working prototype, and several limits should be understood before it could be used in production:
+\begin{itemize}
+    \item \textbf{Simulated telephone channel.} Audio is captured through the browser microphone, and telephone conditions are reproduced in software. The system has not yet been tested on real mobile network calls and codecs.
+    \item \textbf{Speaker evaluation on simulated calls.} The 9.37\% equal error rate was measured on 20 held-out speakers with simulated telephone audio. A larger evaluation of the full pipeline, with many more Urdu speakers on real phone lines, remains to be done.
+    \item \textbf{Session state in memory.} Agent sessions, challenges and pending transfers live in the memory of a single server. They are lost on restart, and challenges that are never answered do not expire on their own.
+    \item \textbf{Some routes trust client-supplied identifiers.} The read paths for dashboards and logs take the user's identity from the session, but some profile, enrollment ownership and deletion routes still accept an identifier sent by the browser. These routes should be moved to session-based identity.
+    \item \textbf{No challenge on banking commands.} Continuous verification checks the voice of every command but does not ask for a fresh challenge, so a recording of the owner saying a small command could be replayed. The spoken confirmation limits this risk for large transfers.
+    \item \textbf{Demonstration elements.} The public partner endpoint on the API page returns a simulated response, partner API keys are not yet issued, the FinSecure password tab is a demonstration only, and part of the transaction history shown in the portal is sample data.
+    \item \textbf{Deepfake detector in monitor mode only.} The detector runs in the live service but, by default, only records its score, because its threshold has not yet been calibrated for real calls. It was tested against one modern cloning tool and simulated telephone audio, and the second model lost some accuracy on clean VITS fakes (Section~\ref{sec:deepfake}).
+    \item \textbf{No real-world field testing.} All tests were run by the team in a lab setting, with browser recordings and simulated phone lines. The system has not been tried by real bank customers, on real calls, over a longer period.
+    \item \textbf{Limited range of devices.} Recordings came from a small number of laptops and smartphones. Feature phones, landlines, cheap handsets, headsets and noisy places such as markets or roads were not tested, and these can change how a voice sounds.
+    \item \textbf{No bank or telecom partner.} FinSecure is a mock bank. Without a real bank or mobile operator, there was no access to real customer journeys, call-centre systems, real fraud cases or the operator's phone network.
+    \item \textbf{Regulatory approval not sought.} A live deployment would need State Bank of Pakistan approval, for example through its regulatory sandbox, and formal consent and data-protection processes for storing biometric data. These were outside the scope of a student project.
+    \item \textbf{Voice agent descoped.} The planned fine-tuned AI voice agent was not built, so FinSecure supports only balance and transfer commands.
+    \item \textbf{Single-instance processing.} Model inference runs inside the web server's request handlers, so one instance effectively processes verification requests one at a time.
+\end{itemize}
+
+\section{Future Work}\label{sec:future_work}
+
+The next steps focus on moving from a strong prototype to a service that could be piloted with a real institution:
+
+\begin{itemize}
+    \item \textbf{Deepfake detector enforcement:} calibrate the threshold on the CAL-OSC set and on real recordings collected in monitor mode, then switch the detector to enforce mode so that suspected clones are blocked.
+    \item \textbf{Broader deepfake testing:} complete the planned test with clones from an unseen cloning tool, add more cloning tools to training, and test real mobile codecs.
+    \item \textbf{Real telephony integration:} connect the pipeline to an IVR or SIP system (for example, Asterisk) so customers can be verified on actual calls, and test it on real network codecs such as AMR and GSM.
+    \item \textbf{Large-scale evaluation:} collect consented recordings from many Urdu speakers over different networks and handsets, then report equal error, false acceptance and false rejection rates for each channel type.
+    \item \textbf{Adaptive, risk-based thresholds:} let the partner send a risk level with each request, so that a balance check can use a more relaxed threshold while a large transfer to a new recipient uses a much stricter one.
+    \item \textbf{Challenges for banking commands:} add a short spoken code to each command, or bind each recording to a one-time server nonce, so that recorded commands cannot be replayed.
+    \item \textbf{Production hardening:} move sessions to a shared store with expiry, serve all traffic over HTTPS, encrypt voiceprints at rest, issue real API keys to partners, take every identity from the session, and run model inference in separate worker processes so that several requests can be served at once.
+    \item \textbf{Field pilot with a partner bank:} run a supervised pilot with a bank or microfinance institution, first with staff volunteers and then with consenting customers, and measure how often genuine customers are rejected and how long verification takes on real calls.
+    \item \textbf{Telecom collaboration:} work with a mobile operator to test over its live network and SIP trunks, so that real codecs, dropped packets and network switching are covered.
+    \item \textbf{Device test lab:} build a set of test devices, including feature phones, low-cost Android phones, landlines and headsets, and record each test speaker on every device and in noisy places.
+    \item \textbf{Regulatory sandbox:} apply to the State Bank of Pakistan regulatory sandbox, and put in place customer consent, data-protection and biometric-retention policies before any live use.
+    \item \textbf{Fine-tuned voice agent:} build a fine-tuned Urdu voice agent that can handle free conversation, bill payments and more account questions, while keeping per-command voice re-verification.
+    \item \textbf{More languages:} extend the digit challenge and the voice assistant to Punjabi, Sindhi and Pashto so the service can reach more of Pakistan's population.
+    \item \textbf{Federated learning across banks:} as more institutions join, train the speaker model on each bank's own data and share only model updates, so that customer audio never leaves the institution that collected it.
+\end{itemize}

@@ -14,6 +14,7 @@ import {
   Terminal,
   AlertTriangle,
 } from "lucide-react";
+import { describeSpoof, type SpoofCheck } from "@/lib/spoof";
 
 /* ── Urdu Nastaliq Font ───────────────────────────────────── */
 const nastaliq = Noto_Nastaliq_Urdu({ subsets: ["arabic"], weight: ["400", "700"] });
@@ -50,6 +51,7 @@ interface VerifyResponse {
   liveness_score: number;
   gatekeeper_score: number;
   risk_score: number;
+  spoof_check?: SpoofCheck | null; // XLSR-SLS deepfake detector (absent when the Gatekeeper short-circuits)
   session_id: string;
   message: string;
 }
@@ -319,6 +321,10 @@ export default function PlaygroundPage() {
 
         // ── Print REAL scores to terminal ──
         addLog("SECURITY", `Gatekeeper Score: ${data.gatekeeper_score?.toFixed(3) ?? "N/A"}`);
+        {
+          const sv = describeSpoof(data.spoof_check, (data.gatekeeper_score ?? 0) >= 1.0);
+          addLog(sv.tone === "fail" ? "ERROR" : "SECURITY", `Deepfake (XLSR-SLS): ${sv.value} · ${sv.badge} — ${sv.detail}`);
+        }
         addLog("ENGINE", "Extracting ECAPA-TDNN Verification Vector...");
         addLog("MATH", `Cosine Similarity: ${data.similarity_score?.toFixed(4) ?? "N/A"}`);
         addLog("MATH", `Liveness Score: ${data.liveness_score?.toFixed(4) ?? "N/A"}`);
@@ -646,6 +652,17 @@ export default function PlaygroundPage() {
                           : "text-red-400"
                       }
                     />
+                    {(() => {
+                      const sv = describeSpoof(verifyResult?.spoof_check, (verifyResult?.gatekeeper_score ?? 0) >= 1.0);
+                      const cls = { pass: "text-green-400", warn: "text-amber-400", fail: "text-red-400", idle: "text-neutral-500" }[sv.tone];
+                      return (
+                        <StatRow
+                          label="Deepfake"
+                          value={sv.value === "—" ? sv.badge : `${sv.value} · ${sv.badge}`}
+                          valueClass={cls}
+                        />
+                      );
+                    })()}
                     <StatRow
                       label="Liveness"
                       value={

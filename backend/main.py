@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc, or_, func, false
 from fastapi import Depends
 from src.database import get_db, engine, Base, SessionLocal, _using_sqlite
-from src.models import User, Enrollment, AuditLog, EnterpriseAPI, Customer, CustomerEnrollment, AuthLog
+from src.models import User, Enrollment, AuditLog, EnterpriseAPI, Customer, CustomerEnrollment, AuthLog, SpoofLog
 
 # --- SUPPRESS THIRD-PARTY WARNINGS ---
 warnings.filterwarnings("ignore", category=UserWarning, message=".*torchaudio._backend.*")
@@ -66,6 +66,7 @@ from src.verification.liveness_validator import LivenessValidator
 from src.verification.ecapa_engine import EcapaVerifier
 from src.verification.challenge_generator import ChallengeGenerator
 from src.verification.enrollment import EnrollmentManager
+from src.verification.spoof_detector import SpoofDetector
 import numpy as np
 
 # --- GLOBAL AI MODELS ---
@@ -170,6 +171,7 @@ async def lifespan(app: FastAPI):
     models["ecapa"] = EcapaVerifier(finetuned_weights_path="models/best_urdu_triplet_ecapa.pth")
     models["challenge_gen"] = ChallengeGenerator(prompt_audio_dir="data/audio_digits")
     models["enrollment_mgr"] = EnrollmentManager("models/best_urdu_triplet_ecapa.pth")
+    models["spoof"] = SpoofDetector()  # deepfake stage; self-disables if models/deepfake_xlsr_sls_ft2.pt is absent
 
     # --- PRELOAD URDU DIGITS INTO RAM ---
     print("🎙️ Caching Urdu IVR Audio Digits into Memory...")
@@ -955,6 +957,27 @@ def _log_auth_attempt(
         print(f"[AUTH LOG ERROR] Could not record attempt: {log_err}")
         db.rollback()
 
+def _log_spoof_check(db: Session, session_id: str, cnic: str, endpoint: str, spoof: dict) -> None:
+    """Insert a spoof_logs row for a scored attempt (isolated commit; no row when the detector didn't run)."""
+    if not spoof or spoof.get("verdict") == "not_run":
+        return
+    try:
+        db.add(SpoofLog(
+            session_id=session_id, cnic=cnic, endpoint=endpoint, mode=spoof["mode"],
+            score=spoof.get("score"), threshold=spoof["threshold"], verdict=spoof["verdict"],
+            blocked=bool(spoof.get("blocks")), model=spoof.get("model", ""), latency_ms=spoof.get("latency_ms"),
+        ))
+        db.commit()
+    except Exception as log_err:
+        print(f"[SPOOF LOG ERROR] Could not record score: {log_err}")
+        db.rollback()
+
+
+def _spoof_block_response(spoof: dict) -> str:
+    return (f"Deepfake Suspected: synthetic-speech score {spoof['score']:+.2f} "
+            f"is not above the threshold {spoof['threshold']:+.2f}.")
+
+
 @app.post("/authenticate/verify")
 async def verify_voice(
     background_tasks: BackgroundTasks,
@@ -1056,6 +1079,35 @@ async def verify_voice(
             return final_response
 
         # ==========================================
+        # STEP 0.5: DEEPFAKE DETECTOR (XLSR-SLS)
+        # Must follow the Gatekeeper (it scores silence as real).
+        # monitor mode: score is reported + logged, decision unchanged.
+        # enforce mode: a suspected fake is rejected here.
+        # ==========================================
+        spoof = models["spoof"].score_file(clean_path)
+        if spoof["verdict"] != "not_run":
+            print(f"[DEEPFAKE] score={spoof['score']} thr={spoof['threshold']:+.4f} "
+                  f"verdict={spoof['verdict']} mode={spoof['mode']} ({spoof['latency_ms']} ms)")
+        if spoof["blocks"]:
+            del active_sessions[session_id]
+            msg = _spoof_block_response(spoof)
+            if not sandbox:
+                _log_spoof_check(db, session_id, user_id, "verify", spoof)
+                _log_auth_attempt(db, session_id, user_id, "FAIL", start_time, failure_reason=msg)
+            else:  # same cleanup as the normal sandbox path: sandbox templates are ephemeral
+                try:
+                    os.remove(f"data/enrollments/{user_id.replace(' ', '_')}_baseline.pt")
+                except OSError:
+                    pass
+            return {
+                "authenticated": False, "similarity_score": 0.0, "raw_similarity": None,
+                "threshold": ECAPA_EER_THRESHOLD, "liveness_score": 0.0, "liveness_passed": False,
+                "risk_score": 0.95, "gatekeeper_score": float(gatekeeper_score),
+                "spoof_check": spoof, "session_id": session_id,
+                "message": msg + " | Liveness/Biometric: Skipped.",
+            }
+
+        # ==========================================
         # STEP 1: LIVENESS DETECTION (Preloaded ASR)
         # — Only runs if Gatekeeper passed —
         # ==========================================
@@ -1152,9 +1204,15 @@ async def verify_voice(
             "liveness_passed": bool(liveness_passed),
             "risk_score": float(risk),
             "gatekeeper_score": float(gatekeeper_score),
+            "spoof_check": spoof,
             "session_id": session_id,
             "message": denial_msg
         }
+        if authenticated:
+            # Registered display name, so consumers (e.g. the bank) can greet the real person.
+            _cust = db.query(Customer).filter(Customer.customer_id == _normalize_cnic(user_id)).first()
+            if _cust and _cust.full_name:
+                final_response["customer_name"] = _cust.full_name
 
         # ==========================================
         # STEP 3: SAVE TO DATABASE (Updates Dashboard!)
@@ -1179,6 +1237,7 @@ async def verify_voice(
                 print(f"[DATABASE ERROR] Could not save session: {db_err}")
                 db.rollback()
 
+            _log_spoof_check(db, session_id, user_id, "verify", spoof)
             # PASS only if both Liveness and ECAPA-TDNN succeeded
             if authenticated:
                 _log_auth_attempt(
@@ -1263,6 +1322,18 @@ async def continuous_verify(
                 "message": f"Gatekeeper FAIL: {security_msg}",
             }
 
+        # STEP 0.5: Deepfake detector (after the Gatekeeper; see /authenticate/verify)
+        spoof = models["spoof"].score_file(clean_path)
+        _log_spoof_check(db, request_id, user_id, "continuous", spoof)
+        if spoof["blocks"]:
+            msg = _spoof_block_response(spoof)
+            _log_auth_attempt(db, request_id, user_id, "FAIL", start_time, failure_reason=f"Continuous Auth: {msg}")
+            return {
+                "authenticated": False, "mode": "continuous", "similarity_score": 0.0, "raw_similarity": None,
+                "threshold": ECAPA_EER_THRESHOLD, "gatekeeper_score": 1.0, "spoof_check": spoof,
+                "session_id": session_id, "message": msg,
+            }
+
         # STEP 1: ECAPA-TDNN match against every stored template
         try:
             saved_templates = torch.load(template_path, map_location="cpu", weights_only=False)
@@ -1313,6 +1384,7 @@ async def continuous_verify(
             "raw_similarity": round(float(raw_score), 4),
             "threshold": ECAPA_EER_THRESHOLD,
             "gatekeeper_score": 1.0,
+            "spoof_check": spoof,
             "session_id": session_id,
             "message": "Identity Verified." if is_match else "Biometric FAIL: Voice did not match baseline.",
         }
@@ -1508,11 +1580,13 @@ def _classify_auth_log(status: Optional[str], reason: Optional[str]) -> tuple[st
     """(verdict, blocked_stage) for an AuthLog row.
 
     verdict: PASS | BLOCKED_BIOMETRIC | BLOCKED_LIVENESS | FAIL
-    blocked_stage: gatekeeper | liveness | biometric | None
+    blocked_stage: gatekeeper | deepfake | liveness | biometric | None
     """
     if (status or "").upper() == "PASS":
         return "PASS", None
     r = (reason or "").lower()
+    if "deepfake" in r:                     # enforce-mode detector rejection
+        return "BLOCKED_LIVENESS", "deepfake"
     if any(k in r for k in ("gatekeeper", "replay", "speaker", "silence", "no human speech")):
         return "BLOCKED_LIVENESS", "gatekeeper"
     if "liveness" in r or "incorrect digits" in r:
@@ -1542,6 +1616,15 @@ async def get_auth_logs(
     secure_id = current_user["cnic"]
     try:
         rows = _scoped_auth_logs(db, secure_id).order_by(desc(AuthLog.timestamp)).all()
+        spoof_by_session = {}
+        try:
+            sids = [r.session_id for r in rows]
+            if sids:
+                for sp in db.query(SpoofLog).filter(SpoofLog.session_id.in_(sids)).all():
+                    spoof_by_session[sp.session_id] = sp
+        except Exception as sp_err:
+            print(f"[LOGS] spoof_logs unavailable: {sp_err}")
+            db.rollback()
         logs = []
         for r in rows:
             verdict, blocked_stage = _classify_auth_log(r.status, r.failure_reason)
@@ -1562,6 +1645,8 @@ async def get_auth_logs(
                 "failure_reason": r.failure_reason,
                 "latency_ms": r.latency_ms,
                 "timestamp": r.timestamp.isoformat() if r.timestamp else None,
+                "spoof_score": spoof_by_session[r.session_id].score if r.session_id in spoof_by_session else None,
+                "spoof_verdict": spoof_by_session[r.session_id].verdict if r.session_id in spoof_by_session else None,
             })
         return {"logs": logs}
     except Exception as e:

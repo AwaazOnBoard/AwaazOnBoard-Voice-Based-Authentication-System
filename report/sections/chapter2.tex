@@ -1,0 +1,405 @@
+\chapter{Project Requirements}
+
+This chapter sets out what AwaazOnboard must do and how well it must do it. AwaazOnboard is an identity service used by other systems and by bank staff, so many of its requirements are technical. They describe API behaviour, model decisions and data handling. The requirements fall into two groups. Functional requirements describe the operations the system performs. Non-functional requirements set the performance, security, usability and reliability standards those operations must meet.
+
+\section{Use-case / Event Response}
+
+This section describes how people and systems interact with AwaazOnboard. There are four kinds of actor:
+\begin{itemize}
+    \item \textbf{Agent:} a member of bank staff with a console login, who enrolls customers and verifies callers.
+    \item \textbf{Super Administrator:} the platform owner, who can see all customers and logs.
+    \item \textbf{Customer:} the end user whose voice is enrolled. The customer has no console login and is verified by voice alone.
+    \item \textbf{Partner Bank System:} a client application (FinSecure in this project) that calls the AwaazOnboard API on behalf of its customers.
+\end{itemize}
+An \textbf{attacker} also appears in some use cases, as the person the system must stop.
+
+\subsection{System Use Cases}
+
+Figure~\ref{fig:usecase} shows the main use cases and the actors involved in each. The detailed specification of every use case follows.
+
+\input{figures/usecase}
+
+\begin{usecase}{UC-01}{Agent Sign-up and Login}
+\ucfield{Short Description}{An agent creates a console account and logs in to the enterprise console.}
+\ucfield{Goal}{To give bank staff a secure, personal session for enrolling and verifying their customers.}
+\ucfield{Preconditions}{The AwaazOnboard backend is running and connected to PostgreSQL.}
+\ucfield{Success End Condition}{The agent is logged in and an HttpOnly session cookie, valid for 24 hours, is set in the browser.}
+\ucfield{Fail End Condition}{The agent stays on the login page with a clear error message and no session is created.}
+\ucfield{Stakeholder}{Agent, Super Administrator.}
+\ucfield{Trigger}{The agent submits the sign-up or login form.}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item The agent enters a CNIC, full name, phone number and password (sign-up), or a CNIC or email address and password (login).
+    \item The system strips dashes and spaces from the CNIC and checks that it has exactly 13 digits.
+    \item On sign-up, the system checks that the password has at least 8 characters, stores a bcrypt hash of it and logs the agent in.
+    \item On login, the system compares the password with the stored hash, creates a session token and sets it as an HttpOnly cookie.
+    \item The console opens the dashboard for the agent.
+\end{enumerate}
+\ucfield{Alternative Flows}{A malformed CNIC or a short password returns HTTP 422. A CNIC that is already registered returns HTTP 400. Wrong credentials return HTTP 401. If the database is unavailable, sign-up and login return HTTP 503 instead of creating data that would be lost.}
+\ucfield{Includes}{Validate CNIC, Hash Password.}
+\ucfield{Frequency of Use}{Daily, at the start of each agent's working session.}
+\ucfield{Constraints and Special Requirements}{Passwords are never stored in plain text. The dashboard and the logs take the agent's identity from the session cookie, never from a value sent by the browser.}
+\ucfield{Assumptions}{Each agent has a unique CNIC.}
+\ucfield{Notes and Issues}{On an empty database, a super administrator account (CNIC 0000000000000) and a demonstration agent account are created automatically.}
+\end{usecase}
+
+\begin{usecase}{UC-02}{Enroll Customer Voice (Multi-Template)}
+\ucfield{Short Description}{An agent records three short voice samples from a customer and the system creates the customer's voiceprint.}
+\ucfield{Goal}{To build a voiceprint that works both for clean recordings and for telephone-quality calls.}
+\ucfield{Preconditions}{The agent is logged in. The customer is present (on a call or in a branch) and has given their CNIC.}
+\ucfield{Success End Condition}{A voiceprint file holding a clean and a telephone template is saved for the customer's CNIC. The customer record is linked to the enrolling agent, and the temporary audio files are deleted.}
+\ucfield{Fail End Condition}{No voiceprint is saved and the agent sees an error message.}
+\ucfield{Stakeholder}{Agent, Customer.}
+\ucfield{Trigger}{The agent submits the enrollment form with three recordings.}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item The agent enters the customer's CNIC, name, phone number and network operator.
+    \item The agent records three takes of the customer speaking, using the browser microphone.
+    \item The system converts each take to 16~kHz mono WAV.
+    \item For each take, the system extracts one embedding from the clean audio and one from a simulated telephone version (8~kHz, 300--3,400~Hz band-pass, 15~dB noise).
+    \item The system averages the clean embeddings and the telephone embeddings separately, giving two 192-dimensional templates, and saves them for the customer's CNIC.
+    \item The system creates or updates the customer record, sets the agent as its owner and records the enrollment.
+\end{enumerate}
+\ucfield{Alternative Flows}{An invalid CNIC returns HTTP 422. A customer who is already enrolled returns HTTP 400. If processing fails, the system returns HTTP 500 and no enrollment record is written.}
+\ucfield{Includes}{Validate CNIC, Simulate Telephone Channel, Extract 192-d Embedding.}
+\ucfield{Frequency of Use}{Once per customer, or again after an enrollment is revoked.}
+\ucfield{Constraints and Special Requirements}{Raw audio is kept only for the duration of the request. Only the embeddings are stored.}
+\ucfield{Assumptions}{The three takes are recorded in a reasonably quiet place.}
+\ucfield{Notes and Issues}{An agent can delete a customer's enrollment from the enrollment page, which removes both the records and the voiceprint file.}
+\end{usecase}
+
+\begin{usecase}{UC-03}{Verify Caller Identity (Happy Path)}
+\ucfield{Short Description}{The system checks that a caller is the enrolled customer and is answering live.}
+\ucfield{Goal}{To authenticate a genuine customer through every verification stage.}
+\ucfield{Preconditions}{The customer is enrolled. The agent, or a partner system, has the customer's CNIC.}
+\ucfield{Success End Condition}{The response reports \texttt{authenticated: true} with all stage scores, and a PASS entry is added to the log.}
+\ucfield{Fail End Condition}{The response reports \texttt{authenticated: false} with the reason, and a FAIL entry is added to the log.}
+\ucfield{Stakeholder}{Customer, Agent, Partner Bank System.}
+\ucfield{Trigger}{The agent starts a verification for a CNIC on the console.}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item The system confirms that the CNIC has a voiceprint file and an active enrollment record.
+    \item The system creates a challenge session with three random digits and shows the digits to the caller.
+    \item The caller speaks the three digits in Urdu and the recording is sent with the session ID.
+    \item The gatekeeper confirms that exactly one speaker is present.
+    \item The deepfake detector scores the recording and the score is logged (UC-09). In the default monitor mode this does not change the outcome.
+    \item Whisper transcribes the digits and the liveness check compares them with the challenge.
+    \item The biometric engine compares the live voice with the customer's two templates.
+    \item Both checks pass, so the system authenticates the caller, deletes the challenge session and writes the log entries.
+\end{enumerate}
+\ucfield{Alternative Flows}{If the CNIC is not enrolled, the console stops before a challenge is issued. An unknown or already used session ID returns HTTP 400.}
+\ucfield{Includes}{Diarize Audio, Score Deepfake Risk, Transcribe Challenge, Compute Cosine Similarity, Log Attempt.}
+\ucfield{Frequency of Use}{High: every time a customer is identified on a call.}
+\ucfield{Constraints and Special Requirements}{Each challenge can be used for one attempt only.}
+\ucfield{Assumptions}{The caller can read or hear the digits and speak them clearly.}
+\ucfield{Notes and Issues}{The same pipeline is called by FinSecure for voice login (UC-06).}
+\end{usecase}
+
+\begin{usecase}{UC-04}{Reject Replayed or Wrong Challenge Response}
+\ucfield{Short Description}{The system rejects audio that does not contain the digits that were just requested.}
+\ucfield{Goal}{To stop an attacker who replays an earlier recording of the customer.}
+\ucfield{Preconditions}{An attacker has a recording of the enrolled customer's voice.}
+\ucfield{Success End Condition}{The attempt is rejected with a liveness failure, and a FAIL entry with the reason ``Liveness Failed'' is logged.}
+\ucfield{Fail End Condition}{Not applicable (a failure here would be a false acceptance).}
+\ucfield{Stakeholder}{Attacker, Agent, Partner Bank System.}
+\ucfield{Trigger}{The attacker plays a recording in response to a new challenge.}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item The system issues a fresh random three-digit challenge.
+    \item The attacker plays the recording.
+    \item The gatekeeper finds one speaker and passes the audio on.
+    \item Whisper transcribes the digits in the recording.
+    \item The liveness check finds that the transcribed digits match the challenge with less than 80\% similarity.
+    \item The system returns \texttt{authenticated: false}, even if the voice itself matches.
+\end{enumerate}
+\ucfield{Alternative Flows}{If the recording also contains background voices, the gatekeeper rejects it first (UC-05).}
+\ucfield{Includes}{Transcribe Challenge.}
+\ucfield{Frequency of Use}{Occasional (depends on attack attempts).}
+\ucfield{Constraints and Special Requirements}{Challenges are random, so with three digits there are 1,000 possible sequences and an old recording is very unlikely to contain the right one.}
+\ucfield{Assumptions}{The attacker cannot predict the challenge in advance.}
+\ucfield{Notes and Issues}{The voice score is still calculated and stored, so the log shows that the voice matched but liveness failed. This helps analysts recognise a replay attempt.}
+\end{usecase}
+
+\begin{usecase}{UC-05}{Reject Multiple Speakers or No Speech}
+\ucfield{Short Description}{The gatekeeper rejects recordings that are silent or contain more than one voice.}
+\ucfield{Goal}{To detect possible coercion and to avoid running the other models on unusable audio.}
+\ucfield{Preconditions}{A verification attempt is in progress.}
+\ucfield{Success End Condition}{The attempt is rejected at the gatekeeper stage. Whisper and ECAPA-TDNN are not run, and a FAIL entry with the reason ``Gatekeeper Rejected'' is logged.}
+\ucfield{Fail End Condition}{Not applicable.}
+\ucfield{Stakeholder}{Customer, Attacker, Agent.}
+\ucfield{Trigger}{The recording contains two or more voices, or no speech at all.}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item The system converts the recording to 16~kHz mono audio.
+    \item pyannote diarization labels the speech segments by speaker.
+    \item The gatekeeper counts zero speakers, or more than one.
+    \item The system stops the pipeline, records the attempt as a coercion denial and returns the reason.
+\end{enumerate}
+\ucfield{Alternative Flows}{If the diarization model could not be loaded, the gatekeeper rejects every attempt (it fails closed).}
+\ucfield{Includes}{Diarize Audio.}
+\ucfield{Frequency of Use}{Occasional.}
+\ucfield{Constraints and Special Requirements}{Clips shorter than 3 seconds are padded with silence before diarization so the model can process them.}
+\ucfield{Assumptions}{None.}
+\ucfield{Notes and Issues}{Skipping the later models saves processing time and prevents a misleading voice score from being calculated on noise.}
+\end{usecase}
+
+\begin{usecase}{UC-06}{Customer Voice Login to FinSecure}
+\ucfield{Short Description}{A FinSecure customer logs in to online banking with their voice.}
+\ucfield{Goal}{To show how a partner bank uses AwaazOnboard to replace a password with voice verification.}
+\ucfield{Preconditions}{The customer is enrolled in AwaazOnboard and has a FinSecure account under the same CNIC.}
+\ucfield{Success End Condition}{The FinSecure dashboard opens, greeting the customer by their registered name and showing their balance.}
+\ucfield{Fail End Condition}{Login is refused, and a forensic summary explains which stage failed.}
+\ucfield{Stakeholder}{Customer, Partner Bank System.}
+\ucfield{Trigger}{The customer enters their CNIC on the FinSecure login screen and chooses voice login.}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item The FinSecure portal requests a challenge from AwaazOnboard and shows the three digits.
+    \item The customer speaks the digits, and the portal converts the recording to WAV and sends it to the FinSecure backend.
+    \item The FinSecure backend forwards the recording to the AwaazOnboard verification endpoint.
+    \item AwaazOnboard runs the full pipeline (UC-03) and returns the result together with the customer's registered name.
+    \item FinSecure loads the account, updates the stored name if it differs from the registered one, and opens the dashboard.
+\end{enumerate}
+\ucfield{Alternative Flows}{A rejected attempt returns HTTP 401 with a forensic explanation. A verified voice with no linked bank account returns HTTP 401 with a clear message. If AwaazOnboard is unreachable, FinSecure returns HTTP 502 and does not log the customer in.}
+\ucfield{Includes}{Verify Caller Identity (UC-03).}
+\ucfield{Frequency of Use}{High: every banking session.}
+\ucfield{Constraints and Special Requirements}{FinSecure never trusts a login without a positive answer from AwaazOnboard.}
+\ucfield{Assumptions}{The browser can reach both the AwaazOnboard and FinSecure services.}
+\ucfield{Notes and Issues}{None.}
+\end{usecase}
+
+\begin{usecase}{UC-07}{Perform Voice Banking Command}
+\ucfield{Short Description}{A logged-in customer checks their balance or sends money by speaking a command in Urdu.}
+\ucfield{Goal}{To let customers bank by voice while making sure that every command comes from the account owner.}
+\ucfield{Preconditions}{The customer is logged in to FinSecure (UC-06).}
+\ucfield{Success End Condition}{The balance is reported, or the transfer is completed and recorded in the ledger with a reference number.}
+\ucfield{Fail End Condition}{No money moves, and the customer is told why.}
+\ucfield{Stakeholder}{Customer, Partner Bank System.}
+\ucfield{Trigger}{The customer records a command such as ``\textit{paanch sau rupay Ali ko bhejo}'' (send five hundred rupees to Ali).}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item FinSecure sends the recording to the AwaazOnboard continuous verification endpoint, which runs the gatekeeper, the deepfake detector and the voice match on the same recording.
+    \item If the voice matches the account owner, FinSecure transcribes the command with Whisper.
+    \item The command parser identifies the intent (balance or transfer), the amount (including Urdu number words such as \textit{sau}, \textit{hazaar} and \textit{lakh}) and the recipient.
+    \item For a balance check, FinSecure replies with the balance in English and Urdu.
+    \item For a transfer below PKR 10,000, FinSecure debits the account in a single atomic database update and returns a reference number.
+    \item For a transfer of PKR 10,000 or more, FinSecure first checks that the transfer is possible. It then issues a one-time confirmation token valid for 120 seconds and asks the customer to say a confirmation phrase such as ``\textit{haan confirm karo}''.
+    \item The customer's confirmation recording is verified by voice again. If it contains a confirmation, the transfer is completed.
+\end{enumerate}
+\ucfield{Alternative Flows}{If the voice does not match, the command is blocked (HTTP 401) and any pending transfer is cancelled. A command containing a negation such as ``\textit{mat bhejo}'' (don't send) moves no money. A transfer with no clear amount asks the customer to repeat it. Insufficient funds, amounts below PKR 1 and amounts above the PKR 500,000 voice limit are refused. A confirmation that contains a negation cancels the transfer, and after three unclear confirmation attempts the transfer is cancelled.}
+\ucfield{Includes}{Continuous Verification, Score Deepfake Risk, Transcribe Command, Parse Command, Debit Ledger.}
+\ucfield{Frequency of Use}{High: several times per banking session.}
+\ucfield{Constraints and Special Requirements}{Recordings must be between 0.4 and 30 seconds long. A confirmation token can be used only once, and only by the account that created it.}
+\ucfield{Assumptions}{The customer speaks Urdu, optionally mixed with common English words.}
+\ucfield{Notes and Issues}{Continuous verification has no digit challenge, so it re-checks identity on every command. This protects against the phone being handed to someone else after login.}
+\end{usecase}
+
+\begin{usecase}{UC-08}{Review Dashboard and Forensic Logs}
+\ucfield{Short Description}{An agent or the super administrator reviews platform activity and the details of individual attempts.}
+\ucfield{Goal}{To give staff a quick overview and a clear explanation of every decision, without showing them other agents' customers.}
+\ucfield{Preconditions}{The user is logged in to the console.}
+\ucfield{Success End Condition}{The dashboard and the logs page show the statistics and attempts the user is allowed to see.}
+\ucfield{Fail End Condition}{If the session has expired, the backend returns HTTP 401 and the user must log in again.}
+\ucfield{Stakeholder}{Agent, Super Administrator.}
+\ucfield{Trigger}{The user opens the dashboard or the logs page.}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item The console requests statistics and logs. The backend identifies the user from the session cookie.
+    \item The backend keeps only the customers owned by the user, or all customers for the super administrator.
+    \item The dashboard shows verification attempts, blocked attempts, enrolled customers and active challenge sessions.
+    \item The logs page lists each attempt with its verdict, the stage that blocked it, the deepfake score, the channel (login or banking command), the raw voice similarity, its margin from the threshold, the liveness score and the processing time.
+\end{enumerate}
+\ucfield{Alternative Flows}{A request without a valid session returns HTTP 401 and no data.}
+\ucfield{Includes}{Scope Records by Owner.}
+\ucfield{Frequency of Use}{Daily.}
+\ucfield{Constraints and Special Requirements}{The dashboard counts and the tables use the same filtering rules, so they always agree.}
+\ucfield{Assumptions}{None.}
+\ucfield{Notes and Issues}{No audio is played back or stored for review. Only scores and reasons are shown.}
+\end{usecase}
+
+\begin{usecase}{UC-09}{Detect Cloned (Deepfake) Voice}
+\ucfield{Short Description}{The system scores every recording for signs that the voice was generated by a computer instead of spoken by a person.}
+\ucfield{Goal}{To stop an attacker who uses an AI voice-cloning tool to imitate an enrolled customer.}
+\ucfield{Preconditions}{The deepfake detector model file is installed, and the gatekeeper has confirmed that the recording has one speaker.}
+\ucfield{Success End Condition}{A score and a verdict (real or suspected fake) are returned and logged. In enforce mode, a suspected fake is rejected with the reason ``Deepfake Suspected''.}
+\ucfield{Fail End Condition}{If the model cannot be loaded or the scoring fails, no score is produced and the rest of the pipeline runs as before.}
+\ucfield{Stakeholder}{Attacker, Agent, Partner Bank System.}
+\ucfield{Trigger}{A recording that passed the gatekeeper reaches the deepfake stage, during login verification or during a banking command.}
+\textbf{Normal Flow:}
+\begin{enumerate}
+    \item The system prepares the recording in the same way as in the detector's evaluation: a 7~kHz low-pass filter, removal of leading and trailing silence, volume normalisation and one fixed window of about 4 seconds.
+    \item The XLSR-SLS model returns a score. A score above the threshold means the voice looks real.
+    \item The system saves the score, threshold, verdict, mode and processing time in the deepfake log, linked to the attempt.
+    \item In monitor mode, the attempt continues to the liveness and voice-match stages whatever the score. In enforce mode, a score at or below the threshold rejects the attempt and skips the later stages.
+\end{enumerate}
+\ucfield{Alternative Flows}{If the mode is set to off, or the model file is missing, the stage is skipped and no score is recorded. If scoring raises an error, the verdict is recorded as an error and the attempt continues.}
+\ucfield{Includes}{Prepare Audio, Score Deepfake Risk, Log Attempt.}
+\ucfield{Frequency of Use}{High: it runs on every attempt that passes the gatekeeper.}
+\ucfield{Constraints and Special Requirements}{It must run after the gatekeeper, because the model rates silence and plain noise as real speech. The default threshold comes from the development set and has not yet been calibrated on real call recordings, so the default mode is monitor.}
+\ucfield{Assumptions}{The detector was trained on older text-to-speech fakes and one modern cloning tool. Other cloning tools may score differently (Section~\ref{sec:deepfake}).}
+\ucfield{Notes and Issues}{On the evaluation sets, the detector separates real speech from fakes well on older text-to-speech attacks and less well on telephone-quality modern clones. It is an extra layer, not a replacement for the liveness challenge or the voice match.}
+\end{usecase}
+
+\subsection{Event-Response Table}
+
+Table~\ref{tab:event_response} maps the main external events to the processing they trigger and the response the system returns.
+
+\begin{longtable}{|L{0.9cm}|L{3.4cm}|L{4.7cm}|L{4.1cm}|}
+\caption{AwaazOnboard Event-Response Table}\label{tab:event_response}\\
+\hline
+\textbf{ID} & \textbf{Event / Trigger} & \textbf{System Processing} & \textbf{System Response} \\ \hline
+\endfirsthead
+\hline
+\textbf{ID} & \textbf{Event / Trigger} & \textbf{System Processing} & \textbf{System Response} \\ \hline
+\endhead
+E-01 & Agent submits \ep{POST /\allowbreak{}login}. & Validates the CNIC, checks the bcrypt hash and creates a session token. & HTTP 200 with the agent's details and an HttpOnly session cookie. \\ \hline
+E-02 & Agent submits \ep{POST /\allowbreak{}customers/\allowbreak{}enroll} with three takes. & Converts the audio, builds clean and telephone templates and links the customer to the agent. & HTTP 200 ``Customer securely enrolled''. \\ \hline
+E-03 & Client requests \ep{POST /\allowbreak{}authenticate/\allowbreak{}challenge}. & Draws three random digits and stores them under a new session ID. & HTTP 200 with \texttt{session\_id} and the digits. \\ \hline
+E-04 & Client sends \ep{POST /\allowbreak{}authenticate/\allowbreak{}verify} with a genuine response. & Gatekeeper, deepfake score, then Whisper liveness and ECAPA-TDNN match. Both checks pass. & HTTP 200 with \texttt{authenticated: true}, all scores and the customer's name. PASS logged. \\ \hline
+E-05 & The recording has two voices or no speech. & The gatekeeper rejects it and the later stages are skipped. & HTTP 200 with \texttt{authenticated: false} and the gatekeeper reason. FAIL logged. \\ \hline
+E-06 & The spoken digits do not match the challenge. & Liveness similarity is below 0.80. The voice score is still calculated for the record. & HTTP 200 with \texttt{authenticated: false} and ``Liveness FAIL''. FAIL logged. \\ \hline
+E-07 & The voice does not match the enrolled customer. & Best cosine similarity is below 0.2393. & HTTP 200 with \texttt{authenticated: false} and ``Biometric FAIL''. FAIL logged. \\ \hline
+E-08 & FinSecure sends a banking command. & Continuous verification, then Whisper transcription and command parsing. & Balance, completed transfer, or \texttt{CONFIRMATION\_\allowbreak{}REQUIRED} with a token. \\ \hline
+E-09 & The customer confirms a pending high-value transfer. & The voice is verified again, the confirmation phrase is checked and the token is used up. & Transfer completed with a reference number and the new balance. \\ \hline
+E-10 & Agent opens the dashboard or logs. & Records are filtered by the session user's ownership. & HTTP 200 with scoped statistics and forensic log rows. \\ \hline
+E-11 & A recording passes the gatekeeper in monitor mode (the default). & The deepfake detector prepares the audio, scores it and saves the score. The decision is not changed. & The result carries a \texttt{spoof\_check} block with the score and verdict, and the logs page shows the deepfake stage. \\ \hline
+E-12 & A recording scores at or below the threshold in enforce mode. & The deepfake stage rejects the attempt and skips liveness and voice match. & HTTP 200 with \texttt{authenticated: false} and ``Deepfake Suspected''. FAIL is logged with the stage \textit{deepfake}. \\ \hline
+\end{longtable}
+
+\subsection{UML Interaction Diagrams}
+
+The following diagrams show how the components interact over time in the main use cases. Figure~\ref{fig:seq_enroll} shows enrollment, Figure~\ref{fig:seq_verify} shows verification, Figure~\ref{fig:activity_verify} shows the decision logic of a verification attempt, and Figure~\ref{fig:seq_command} shows a high-value voice banking command.
+
+\input{figures/seq_enroll}
+\input{figures/seq_verify}
+\input{figures/activity_verify}
+\input{figures/seq_command}
+
+\section{Functional Requirements}
+
+This section lists the functional requirements of the system, grouped by the modules defined in Chapter~1.
+
+\subsection{Security Gatekeeper Module}
+Following are the requirements for the gatekeeper:
+\begin{enumerate}
+    \item \textbf{FR-1.1 (Audio Normalisation):} The system shall convert every uploaded recording (WebM or WAV) to 16~kHz mono audio before analysis.
+    \item \textbf{FR-1.2 (Single-Speaker Check):} The system shall use pyannote speaker diarization to count the speakers in the recording and shall accept only recordings with exactly one speaker.
+    \item \textbf{FR-1.3 (Early Rejection):} When a recording has no speech or more than one speaker, the system shall reject the attempt with a stated reason and shall not run the liveness or biometric stages.
+    \item \textbf{FR-1.4 (Fail Closed):} If the diarization model is not available, the system shall reject every attempt rather than skip the check.
+\end{enumerate}
+
+\subsection{Active Liveness Challenge Module}
+Following are the requirements for the liveness check:
+\begin{enumerate}
+    \item \textbf{FR-2.1 (Challenge Generation):} The system shall generate a sequence of three random digits with a cryptographically secure random generator and store it under a new session ID.
+    \item \textbf{FR-2.2 (Spoken Prompt):} The system shall be able to build a spoken version of the challenge at 8~kHz from pre-recorded Urdu digit clips, for use in IVR settings.
+    \item \textbf{FR-2.3 (Speech Recognition):} The system shall transcribe the response with the Whisper ``small'' model in Urdu, guided by a digit-word prompt, and shall map Urdu digit words and their common misspellings to digits.
+    \item \textbf{FR-2.4 (Fuzzy Matching):} The system shall compare the transcribed digits with the challenge using sequence similarity and shall pass the check only when the similarity is at least 0.80.
+    \item \textbf{FR-2.5 (Single Use):} The system shall delete the challenge session once an attempt has been evaluated, so the same challenge cannot be answered twice.
+\end{enumerate}
+
+\subsection{Multi-Template Biometric Engine Module}
+Following are the requirements for the biometric engine:
+\begin{enumerate}
+    \item \textbf{FR-3.1 (Three-Take Enrollment):} The system shall enroll a customer from three separate recordings.
+    \item \textbf{FR-3.2 (Telephone Simulation):} For each take, the system shall create a simulated telephone version by resampling to 8~kHz, applying a 300 to 3,400~Hz band-pass filter and adding white noise at 15~dB signal-to-noise ratio.
+    \item \textbf{FR-3.3 (Multi-Template Storage):} The system shall average the clean embeddings and the telephone embeddings separately and save both 192-dimensional templates in one file per CNIC.
+    \item \textbf{FR-3.4 (Embedding Extraction):} The system shall extract 192-dimensional speaker embeddings with the ECAPA-TDNN model loaded with the project's fine-tuned Urdu weights.
+    \item \textbf{FR-3.5 (Max Scoring):} The system shall compare the live embedding with every stored template using cosine similarity and use the highest value.
+\end{enumerate}
+
+\subsection{Decision and Scoring Engine Module}
+Following are the requirements for the decision logic:
+\begin{enumerate}
+    \item \textbf{FR-4.1 (Threshold):} The system shall treat the voice as a match only when the best cosine similarity is at least 0.2393, the equal error rate threshold of the fine-tuned model.
+    \item \textbf{FR-4.2 (Combined Decision):} The system shall authenticate a caller only when both the liveness check and the voice match pass.
+    \item \textbf{FR-4.3 (Explained Response):} The system shall return the decision, the raw similarity, a user-facing score, the liveness score, the gatekeeper result, a risk value and a plain-language message.
+    \item \textbf{FR-4.4 (Continuous Verification):} The system shall offer a continuous verification mode that runs the gatekeeper, the deepfake check (FR-8.1) and the voice match on free speech, without a digit challenge, for checking commands within a session.
+\end{enumerate}
+
+\subsection{Identity, Access and Audit Module}
+Following are the requirements for accounts, access control and logging:
+\begin{enumerate}
+    \item \textbf{FR-5.1 (Agent Accounts):} The system shall register agents with a 13-digit CNIC and a password of at least 8 characters, stored as a bcrypt hash.
+    \item \textbf{FR-5.2 (Sessions):} The system shall log agents in by CNIC or email and password, and shall keep the session in an HttpOnly cookie valid for 24 hours.
+    \item \textbf{FR-5.3 (Ownership):} The system shall record which agent enrolled each customer.
+    \item \textbf{FR-5.4 (Scoped Access):} The system shall show each agent only the customers and log entries that belong to them, and shall show the super administrator everything.
+    \item \textbf{FR-5.5 (Attempt Logging):} The system shall log every verification attempt with its session ID, CNIC, PASS or FAIL status, liveness score, match score, failure reason, processing time and timestamp.
+    \item \textbf{FR-5.6 (Forensic Detail):} For each logged attempt, the system shall report the verdict, the stage that blocked it, the channel (login or command), the raw cosine similarity and its margin from the threshold.
+    \item \textbf{FR-5.7 (Account Removal):} The system shall let an agent delete their own account, together with the customers, enrollments and logs that belong to it.
+\end{enumerate}
+
+\subsection{Enterprise Console Module}
+Following are the requirements for the console:
+\begin{enumerate}
+    \item \textbf{FR-6.1 (Dashboard):} The console shall show the logged-in agent's verification attempts, blocked attempts and enrolled customers, together with the number of open challenge sessions.
+    \item \textbf{FR-6.2 (Enrollment Page):} The console shall let an agent record three takes, enroll a customer, list their enrolled customers and delete an enrollment.
+    \item \textbf{FR-6.3 (Verification Page):} The console shall check that a CNIC is enrolled, show a challenge, record the response and display the result of each stage.
+    \item \textbf{FR-6.4 (Logs Page):} The console shall list scoped attempts with their forensic details.
+    \item \textbf{FR-6.5 (Settings):} The console shall let an agent update their profile, change their password, enroll or revoke their own voice and delete their account.
+    \item \textbf{FR-6.6 (Integration Guide):} The console shall describe the API for partner developers and provide a test area for trying the endpoints.
+\end{enumerate}
+
+\subsection{FinSecure Voice Banking Module}
+Following are the requirements for the partner bank:
+\begin{enumerate}
+    \item \textbf{FR-7.1 (Voice Login):} FinSecure shall log customers in only after AwaazOnboard has verified them with a challenge-response attempt.
+    \item \textbf{FR-7.2 (Registered Name):} FinSecure shall greet the customer with the name registered in AwaazOnboard.
+    \item \textbf{FR-7.3 (Per-Command Verification):} FinSecure shall verify the speaker of every voice command with AwaazOnboard before acting on it, and shall refuse to act if AwaazOnboard cannot be reached.
+    \item \textbf{FR-7.4 (Command Understanding):} FinSecure shall recognise balance and transfer requests in Urdu and common English, including amounts in digits or Urdu number words (\textit{sau}, \textit{hazaar}, \textit{lakh}, \textit{crore}), the recipient's name and negations.
+    \item \textbf{FR-7.5 (Atomic Transfers):} FinSecure shall debit the account and record the transaction in one step that cannot overdraw the account.
+    \item \textbf{FR-7.6 (Spoken Confirmation):} FinSecure shall hold transfers of PKR 10,000 or more until the customer speaks a confirmation within 120 seconds. It shall allow at most three unclear attempts and shall cancel the transfer if a negation is heard.
+    \item \textbf{FR-7.7 (Limits):} FinSecure shall refuse voice transfers below PKR 1, above PKR 500,000 or above the available balance.
+    \item \textbf{FR-7.8 (Rejection Explanation):} When verification fails, FinSecure shall show which stage failed and why.
+\end{enumerate}
+
+\subsection{Deepfake Detection Module}
+Following are the requirements for the deepfake detector:
+\begin{enumerate}
+    \item \textbf{FR-8.1 (Placement):} The system shall run the deepfake check on every verification attempt that passes the gatekeeper, in both the challenge-response check and the continuous check, and before the liveness and voice-match stages.
+    \item \textbf{FR-8.2 (Audio Preparation):} The system shall prepare the recording as it was prepared in the detector's evaluation: a 7~kHz low-pass filter, removal of leading and trailing silence, peak normalisation and one window of 64,600 samples (about 4 seconds), repeated if the recording is shorter.
+    \item \textbf{FR-8.3 (Score and Verdict):} The system shall return a score for each checked recording and a verdict of real or suspected fake, using a configurable threshold.
+    \item \textbf{FR-8.4 (Modes):} The system shall support three modes. In off mode the detector is not loaded. In monitor mode, the default, it records the score without changing the decision. In enforce mode, it rejects an attempt whose score is at or below the threshold with the reason ``Deepfake Suspected'' and skips the later stages.
+    \item \textbf{FR-8.5 (Deepfake Log):} The system shall save the score, threshold, verdict, mode, model name, whether the attempt was blocked and the processing time for every scored attempt, linked to the attempt's log entry by session ID, and shall show them in the forensic logs.
+    \item \textbf{FR-8.6 (Optional Layer):} If the detector's model file or library is missing, or the scoring fails, the system shall continue with the other stages and shall not stop the service.
+\end{enumerate}
+
+\section{Non-Functional Requirements}
+
+This section gives the quality standards the system must meet.
+
+\subsection{Performance}
+\begin{itemize}
+    \item \textbf{PER-1 (Model Preloading):} All models (pyannote, Whisper, ECAPA-TDNN and, when installed, XLSR-SLS) shall be loaded once when the service starts, never per request.
+    \item \textbf{PER-2 (Fail Fast):} An attempt rejected by the gatekeeper shall not run Whisper or ECAPA-TDNN.
+    \item \textbf{PER-3 (Bounded Commands):} Voice commands shall be limited to 30 seconds of audio and 10~MB, and the command transcription shall be capped at 48 tokens so a faulty decode cannot run on.
+    \item \textbf{PER-4 (Measured Latency):} The end-to-end processing time of every verification attempt shall be recorded in milliseconds.
+    \item \textbf{PER-5 (Detector Cost):} The deepfake check shall add under about one second to an attempt on the CPU-only deployment. It was measured at about 0.7 seconds on a 2-core test machine.
+\end{itemize}
+
+\subsection{Security and Data Privacy}
+\begin{itemize}
+    \item \textbf{SEC-1 (No Audio Retention):} Uploaded recordings shall be written only to temporary files that are deleted when the request finishes.
+    \item \textbf{SEC-2 (Embeddings Only):} Voiceprints shall be stored as 192-dimensional embeddings, not as audio.
+    \item \textbf{SEC-3 (Password Storage):} Agent passwords shall be stored only as bcrypt hashes.
+    \item \textbf{SEC-4 (Session Cookie):} Session tokens shall be sent in an HttpOnly, SameSite cookie that page scripts cannot read.
+    \item \textbf{SEC-5 (Server-Side Identity):} Scoped data shall be filtered using the identity in the session, never an identity supplied in the request.
+    \item \textbf{SEC-6 (Fail Closed):} If a security dependency (diarization model, AwaazOnboard service) is unavailable, the request shall be rejected. The optional deepfake detector is the exception (FR-8.6).
+    \item \textbf{SEC-7 (One-Time Confirmation):} High-value confirmation tokens shall be random, single-use, bound to one account and valid for 120 seconds.
+    \item \textbf{SEC-8 (Scoped Deepfake Scores):} Deepfake scores shall be shown only under the same ownership rules as the other log entries, and the voice clones used to test the detector shall be used only for defence, kept private and deleted after the project.
+\end{itemize}
+
+\subsection{Usability}
+\begin{itemize}
+    \item \textbf{USE-1 (Clear Responses):} Every API response shall include a plain-language message that names the stage that failed.
+    \item \textbf{USE-2 (Self-Documenting API):} The FastAPI backend shall publish interactive Swagger documentation at \ep{/\allowbreak{}docs}.
+    \item \textbf{USE-3 (Readable Score):} The score shown to users shall place every match between 0.80 and 1.00 and every non-match below 0.80, so the outcome can be read at a glance.
+    \item \textbf{USE-4 (Bilingual Replies):} FinSecure shall answer voice commands in both English and Urdu.
+\end{itemize}
+
+\subsection{Reliability and Portability}
+\begin{itemize}
+    \item \textbf{REL-1 (Offline Deployment):} The complete system shall run from Docker images that already contain every model, with no network access needed at runtime.
+    \item \textbf{REL-2 (Persistent Data):} Customer records, voiceprints and the bank ledger shall be kept in Docker volumes that survive restarts.
+    \item \textbf{REL-3 (Safe Startup):} Startup shall create missing tables and seed demonstration accounts only on an empty database, never overwriting existing data.
+    \item \textbf{REL-4 (Health Checks):} The database and both backend services shall report their readiness through Docker health checks.
+\end{itemize}

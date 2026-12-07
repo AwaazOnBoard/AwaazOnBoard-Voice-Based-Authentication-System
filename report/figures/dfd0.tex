@@ -1,0 +1,22 @@
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[lab/.style={font=\scriptsize, inner sep=1.5pt, align=center}]
+\node[dfdproc, text width=34mm, minimum height=40mm, font=\small\bfseries] (p) at (6.5,0) {0.0\\AwaazOnboard\\Identity\\Platform};
+\node[dfdext] (ag) at (0,1.3) {Agent};
+\node[dfdext] (sa) at (0,-1.3) {Super\\Administrator};
+\node[dfdext] (cu) at (13,1.3) {Customer};
+\node[dfdext, text width=26mm] (pb) at (13,-1.3) {Partner Bank\\System (FinSecure)};
+
+\draw[arr] ([yshift=2.2mm]ag.east) -- node[lab, above]{credentials, customer\\details, enrollment takes} ([yshift=2.2mm]ag.east -| p.west);
+\draw[arr] ([yshift=-2.2mm]ag.east -| p.west) -- node[lab, below]{session, results,\\scoped stats and logs} ([yshift=-2.2mm]ag.east);
+\draw[arr] ([yshift=2.2mm]sa.east) -- node[lab, above]{credentials} ([yshift=2.2mm]sa.east -| p.west);
+\draw[arr] ([yshift=-2.2mm]sa.east -| p.west) -- node[lab, below]{all customers,\\stats and logs} ([yshift=-2.2mm]sa.east);
+\draw[arr] ([yshift=2.2mm]cu.west -| p.east) -- node[lab, above]{challenge digits,\\voice replies} ([yshift=2.2mm]cu.west);
+\draw[arr] ([yshift=-2.2mm]cu.west) -- node[lab, below]{spoken response,\\voice commands} ([yshift=-2.2mm]cu.west -| p.east);
+\draw[arr] ([yshift=2.2mm]pb.west) -- node[lab, above]{CNIC, audio,\\session ID} ([yshift=2.2mm]pb.west -| p.east);
+\draw[arr] ([yshift=-2.2mm]pb.west -| p.east) -- node[lab, below]{decision, scores,\\registered name} ([yshift=-2.2mm]pb.west);
+\end{tikzpicture}}
+\caption{Data Flow Diagram (Level 0, context diagram) showing the external entities that exchange data with the platform.}
+\label{fig:dfd0}
+\end{figure}
