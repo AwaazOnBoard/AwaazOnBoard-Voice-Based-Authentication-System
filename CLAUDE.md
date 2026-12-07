@@ -55,6 +55,10 @@ docker-compose.yml, start.bat, .env.example
 `docker compose build && docker compose push`. On another machine run `start.bat` (pull + `up -d --no-build`).
 Bank UI: http://localhost:3001 · Admin console: http://localhost:3000.
 
+**Local dev, one terminal (Windows):** open Docker Desktop, then double-click or run `run_local.bat` from the repo root. It starts the
+Postgres container, the Awaaz API (waits for its models), the bank API, and both frontends in one window with
+[AWAAZ]/[BANK]/[CONSOLE]/[BANK-UI] prefixes; Ctrl+C stops all. (First run fetches `concurrently` and `wait-on` via npx.)
+
 **Local dev (4 terminals, Windows):**
 ```bash
 # 0. Postgres running at DATABASE_URL (default postgresql://admin:secret@localhost:5432/awaazonboard)
