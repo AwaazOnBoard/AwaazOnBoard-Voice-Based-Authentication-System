@@ -199,7 +199,7 @@ its margin from the threshold.
 | Frontends | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
 | Training | Google Colab (T4), Google Drive |
 | Testing | pytest 8 |
-| Deployment | `run_local.bat` (local), Docker Compose (5 services) |
+| Deployment | `Run_AwaazOnboard.bat` (local, one click), Docker Compose (5 services) |
 
 ---
 
@@ -222,8 +222,8 @@ deepfake/                 deepfake detector training and evaluation pipeline (Co
 tests/                    pytest suite + manual system test checklist (see tests/README.md)
 report/                   FYP-II final report (LaTeX)
 docs/                     architecture reference, demo Q&A
-run_local.bat             start the whole stack locally in one terminal
-start.bat, docker-compose.yml   Docker deployment
+Run_AwaazOnboard.bat      one click: install what is missing, then start the whole stack locally
+docker-compose.yml        Docker deployment
 ```
 
 ---
@@ -246,19 +246,18 @@ These steps are for **Windows** with **Git Bash** (the project laptop setup). Do
 ### 2. Clone the repository
 
 ```bash
-git clone https://github.com/Haseeb-Sultan-NU/AwaazOnBoard-Voice-Based-Authentication-System.git
+git clone https://github.com/AwaazOnBoard/AwaazOnBoard-Voice-Based-Authentication-System.git
 cd AwaazOnBoard-Voice-Based-Authentication-System
 ```
 
 ### 3. Add the files that are not in git
 
-Weights, audio prompts and voiceprints are large or private, so they are git-ignored. Copy them into place:
+Model weights and voiceprints are large or private, so they are git-ignored. Copy the weights into place:
 
 | File | Where | Notes |
 |---|---|---|
 | `best_urdu_triplet_ecapa.pth` | `backend/models/` | fine-tuned ECAPA (~83 MB). Without it the API silently uses the English base model |
 | `deepfake_xlsr_sls_ft2.pt` | `backend/models/` | deepfake detector (~0.7 GB; = Drive `checkpoints/ft2/ft2_best.pt`). Optional: without it the detector switches itself off |
-| `0.wav` … `9.wav` | `backend/data/audio_digits/` | Urdu digit prompts for the challenge audio |
 
 Create `backend/.env` with your Hugging Face token:
 
@@ -307,35 +306,26 @@ backend then reuses that file. Do this first start with internet.
 
 ## Running the system
 
-### Option A: one terminal, one command (recommended)
+### Option A: one click (recommended)
 
 1. Open **Docker Desktop** and wait for "Engine running".
-2. From the repository root, run (or double-click):
+2. Double-click **`Run_AwaazOnboard.bat`** in the repository root.
 
-```bash
-./run_local.bat
-```
-
-What it does, in one window:
-
-| Step | |
+| Step | What it does |
 |---|---|
-| Postgres | finds your Postgres container and starts it (skips if port 5432 is already in use) |
-| Awaaz API (:8000) | starts first and loads every model (~1 minute) |
-| Bank API (:8001) | starts **only after** Awaaz answers `/health`, so the two model loads don't hit RAM at once |
-| Console (:3000) and Bank UI (:3001) | start immediately |
+| Python | creates `backend/venv` with Python 3.11 if missing, installs PyTorch CPU, then installs `backend/requirements.txt` and `bank-backend/requirements.txt` whenever they change |
+| Frontends | runs `npm install` in `frontend` and `bank-frontend` whenever `package-lock.json` changes |
+| Files | warns if the ECAPA weights, the digit prompts or `HF_TOKEN` are missing (the deepfake weights are optional) |
+| Postgres | starts the `awaaz-pg` or `awaaz-postgres` container (creates `awaaz-postgres` on the first run) and waits until it accepts connections |
+| Services | opens one window each for the Awaaz API (:8000), the console (:3000) and the bank UI (:3001); the bank API (:8001) starts only after Awaaz answers `/health`, so the two model loads do not hit RAM at once |
+| Check | confirms the Awaaz API is connected to PostgreSQL and opens both sites in the browser |
 
-Every log line is tagged `[AWAAZ]`, `[BANK]`, `[CONSOLE]` or `[BANK-UI]`. **One Ctrl+C stops everything**
-(answer `Y` to "Terminate batch job?"). Postgres keeps running in Docker.
-
-It is ready when you see `[AWAAZ] ✅ All models loaded! API is ready to receive traffic.` followed by
-`[BANK] INFO: Application startup complete.`
-
-> The first run downloads two small helpers (`concurrently`, `wait-on`) through npx; run it once with internet.
+Press any key in the launcher window to stop every service. Postgres keeps running in Docker. The first run needs internet
+(Python packages, npm packages, Whisper).
 
 ### Option B: four terminals (manual)
 
-Start Postgres first (`docker start awaaz-postgres`), then one terminal each, from the repository root:
+Start Postgres first (`docker start awaaz-postgres`, or `awaaz-pg` on the project laptop), then one terminal each, from the repository root:
 
 ```bash
 # 1. Awaaz API (start first, wait for "All models loaded")
@@ -361,7 +351,6 @@ docker compose build            # needs the weights and digit WAVs in place (see
 docker compose up -d
 ```
 
-On another machine with the images already pushed: `start.bat` (pulls and starts them).
 
 ### Where to open
 
@@ -476,7 +465,7 @@ Interactive docs with every parameter: http://localhost:8000/docs and http://loc
 |---|---|
 | `[AWAAZ] … exited with code 3221225477` or Windows "access violation" | out of memory while loading models. Close other apps (Chrome tabs, VS Code), keep Docker Desktop, and run again |
 | Bank starts before `[AWAAZ] All models loaded` | an old backend is still running on :8000. Check `netstat -ano \| findstr "LISTENING" \| findstr ":8000 :8001"` and end it: `taskkill //PID <pid> //F` |
-| Console shows `ECONNREFUSED … :8000` | the Awaaz backend is not running; start it (or `run_local.bat`) |
+| Console shows `ECONNREFUSED … :8000` | the Awaaz backend is not running; start it (or `Run_AwaazOnboard.bat`) |
 | `/login` returns 503, data disappears on restart | Postgres was unreachable, so the API fell back to in-memory SQLite. Start the Postgres container and restart the backend |
 | Logged out after editing backend code | sessions live in memory; `--reload` restarts clear them. Log in again |
 | Gatekeeper fails to load | `HF_TOKEN` missing in `backend/.env`, or the pyannote terms not accepted on Hugging Face |
