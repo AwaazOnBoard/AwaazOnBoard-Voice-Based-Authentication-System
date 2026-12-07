@@ -19,7 +19,9 @@ import {
   Activity,
   AudioLines,
   ScanFace,
+  ShieldAlert,
 } from "lucide-react";
+import { describeSpoof, type SpoofCheck, type SpoofTone } from "@/lib/spoof";
 
 /* ── Types ─────────────────────────────────────────────────── */
 
@@ -44,6 +46,7 @@ interface VerifyResponse {
   liveness_score: number;     // Whisper ASR liveness confidence (0–1)
   gatekeeper_score: number;   // Pyannote diarization check (0 or 1)
   risk_score: number;         // Composite risk factor
+  spoof_check?: SpoofCheck | null; // XLSR-SLS deepfake detector (absent when the Gatekeeper short-circuits)
   session_id: string;
   message: string;            // Denial reason or "Identity Verified."
 }
@@ -74,6 +77,7 @@ const URDU_WORDS: Record<number, string> = {
 const PIPELINE_STEPS = [
   "Uploading audio payload…",
   "Running Pyannote Diarization — Gatekeeper check…",
+  "Scoring with XLSR-SLS — Deepfake detection…",
   "Transcribing with Whisper ASR — Liveness validation…",
   "Extracting ECAPA-TDNN embedding — Voice comparison…",
   "Computing final verdict…",
@@ -762,11 +766,13 @@ export default function AuthenticatePage() {
             {state === "verified" && verifyResult && (() => {
               /* Parse pipe-delimited engine reasons from backend message */
               const reasons = verifyResult.message.split(" | ");
+              const spoofView = describeSpoof(verifyResult.spoof_check, verifyResult.gatekeeper_score >= 1.0);
+              const spoofBlocked = spoofView.tone === "fail";
               const gatekeeperDetail = reasons.find((r) => r.startsWith("Gatekeeper FAIL:"))?.replace("Gatekeeper FAIL: ", "")
                 || (verifyResult.gatekeeper_score >= 1.0 ? "Single-speaker audio confirmed. No splicing detected." : "Check failed.");
-              const livenessDetail = reasons.find((r) => r.startsWith("Liveness FAIL:"))?.replace("Liveness FAIL: ", "")
+              const livenessDetail = (spoofBlocked && "Skipped — stopped by the deepfake detector.") || reasons.find((r) => r.startsWith("Liveness FAIL:"))?.replace("Liveness FAIL: ", "")
                 || (verifyResult.liveness_score >= 0.8 ? "Spoken digits matched the challenge sequence." : "Digit sequence mismatch.");
-              const biometricDetail = reasons.find((r) => r.startsWith("Biometric FAIL:"))?.replace("Biometric FAIL: ", "")
+              const biometricDetail = (spoofBlocked && "Skipped — stopped by the deepfake detector.") || reasons.find((r) => r.startsWith("Biometric FAIL:"))?.replace("Biometric FAIL: ", "")
                 || (verifyResult.similarity_score >= 0.8 ? "Voiceprint matches enrolled baseline." : "Voice did not match baseline.");
 
               return (
@@ -810,8 +816,8 @@ export default function AuthenticatePage() {
                   </div>
                 </div>
 
-                {/* ── 3-Panel Scorecard ──────────────────────────── */}
-                <div className="grid gap-3 sm:grid-cols-3">
+                {/* ── 4-Panel Scorecard (pipeline order) ─────────── */}
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {/* Card 1: Gatekeeper / Liveness (Pyannote) */}
                   <ScoreCard
                     icon={<Activity className="h-5 w-5" />}
@@ -822,7 +828,10 @@ export default function AuthenticatePage() {
                     detail={gatekeeperDetail}
                   />
 
-                  {/* Card 2: ASR Match (Whisper Liveness) */}
+                  {/* Card 2: Deepfake detector (XLSR-SLS) */}
+                  <SpoofCard view={spoofView} />
+
+                  {/* Card 3: ASR Match (Whisper Liveness) */}
                   <ScoreCard
                     icon={<AudioLines className="h-5 w-5" />}
                     label="ASR Liveness"
@@ -832,7 +841,7 @@ export default function AuthenticatePage() {
                     detail={livenessDetail}
                   />
 
-                  {/* Card 3: Voice Similarity (ECAPA-TDNN) */}
+                  {/* Card 4: Voice Similarity (ECAPA-TDNN) */}
                   <ScoreCard
                     icon={<ScanFace className="h-5 w-5" />}
                     label="Voice Match"
@@ -978,6 +987,44 @@ function ScoreCard({
       >
         {detail}
       </p>
+    </div>
+  );
+}
+
+/* ── Deepfake detector card ────────────────────────────────── */
+
+const SPOOF_TONE: Record<SpoofTone, { box: string; text: string; bar: string; detail: string }> = {
+  pass: { box: "border-green-500/30 bg-green-500/10 text-green-400", text: "text-green-400", bar: "bg-green-500", detail: "text-green-500/70" },
+  warn: { box: "border-amber-500/30 bg-amber-500/10 text-amber-400", text: "text-amber-400", bar: "bg-amber-500", detail: "text-amber-400/80" },
+  fail: { box: "border-red-500/30 bg-red-500/10 text-red-400", text: "text-red-400", bar: "bg-red-500", detail: "text-red-400/80" },
+  idle: { box: "border-neutral-700 bg-neutral-800/40 text-neutral-500", text: "text-neutral-500", bar: "bg-neutral-600", detail: "text-neutral-500" },
+};
+
+function SpoofCard({ view }: { view: ReturnType<typeof describeSpoof> }) {
+  const t = SPOOF_TONE[view.tone];
+  return (
+    <div className="rounded-xl border border-neutral-800 bg-black/30 p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <div className={`flex h-9 w-9 items-center justify-center rounded-lg border ${t.box}`}>
+          <ShieldAlert className="h-5 w-5" />
+        </div>
+        <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${t.box}`}>
+          {view.badge}
+        </span>
+      </div>
+
+      <p className={`text-2xl font-bold ${t.text}`}>
+        {view.value}
+      </p>
+
+      <p className="mt-1 text-xs font-semibold text-neutral-300">Deepfake Check</p>
+      <p className="text-[10px] text-neutral-600">XLSR-SLS log-odds</p>
+
+      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-neutral-800" title="Model's real-speech probability">
+        <div className={`h-full rounded-full transition-all duration-700 ${t.bar}`} style={{ width: `${Math.round(view.probability * 100)}%` }} />
+      </div>
+
+      <p className={`mt-3 text-[10px] leading-relaxed ${t.detail}`}>{view.detail}</p>
     </div>
   );
 }

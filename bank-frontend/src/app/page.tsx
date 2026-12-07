@@ -28,7 +28,27 @@ type Account = {
   transactions: Txn[];
 };
 
-type CheckState = "pass" | "fail" | "skipped" | "not_evaluated" | "unknown";
+type CheckState = "pass" | "fail" | "flagged" | "skipped" | "not_evaluated" | "unknown";
+
+/** Awaaz deepfake detector (XLSR-SLS) result: score = log-odds real vs fake, real when score > threshold. */
+type SpoofCheck = { available: boolean; mode: string; score: number | null; threshold: number; verdict: string; blocks: boolean; latency_ms: number | null };
+
+function parseSpoof(v: unknown): SpoofCheck | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+  return {
+    available: o.available === true,
+    mode: typeof o.mode === "string" ? o.mode : "monitor",
+    score: num(o.score),
+    threshold: num(o.threshold) ?? -0.8783,
+    verdict: typeof o.verdict === "string" ? o.verdict : "not_run",
+    blocks: o.blocks === true,
+    latency_ms: num(o.latency_ms),
+  };
+}
+
+const signed2 = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}`;
 
 /** Structured "why it failed" payload returned by the bank on biometric 401s. */
 type Forensics = {
@@ -38,7 +58,8 @@ type Forensics = {
   margin: number | null;
   liveness_passed: boolean;
   flags: string[];
-  checks: { speech_present: CheckState; single_speaker: CheckState; replay_defence: CheckState; voiceprint: CheckState };
+  checks: { speech_present: CheckState; single_speaker: CheckState; deepfake: CheckState; replay_defence: CheckState; voiceprint: CheckState };
+  spoof: SpoofCheck | null;
   primary_factor: string;
   explanation: string;
   awaaz_message?: string;
@@ -217,7 +238,7 @@ async function loginFailureMessage(res: Response): Promise<LoginFailure> {
   return { message: AUTH_FALLBACK, stage: 3, forensics };
 }
 
-const CHECK_STATES: CheckState[] = ["pass", "fail", "skipped", "not_evaluated", "unknown"];
+const CHECK_STATES: CheckState[] = ["pass", "fail", "flagged", "skipped", "not_evaluated", "unknown"];
 
 /** Validate the bank's forensics object; anything malformed is dropped rather than rendered. */
 function parseForensics(v: unknown): Forensics | null {
@@ -236,9 +257,11 @@ function parseForensics(v: unknown): Forensics | null {
     checks: {
       speech_present: st(checks.speech_present),
       single_speaker: st(checks.single_speaker),
+      deepfake: st(checks.deepfake),
       replay_defence: st(checks.replay_defence),
       voiceprint: st(checks.voiceprint),
     },
+    spoof: parseSpoof(f.spoof),
     primary_factor: f.primary_factor,
     explanation: typeof f.explanation === "string" ? f.explanation : "",
     awaaz_message: asString(f.awaaz_message),
@@ -362,6 +385,7 @@ const gaugePos = (v: number) => `${((Math.min(GAUGE_MAX, Math.max(GAUGE_MIN, v))
 const CHECK_BADGE: Record<CheckState, { label: string; cls: string }> = {
   pass: { label: "Pass", cls: "border-emerald-400/40 bg-emerald-500/10 text-emerald-300" },
   fail: { label: "Fail", cls: "border-rose-400/50 bg-rose-500/15 text-rose-300" },
+  flagged: { label: "Flagged", cls: "border-amber-400/50 bg-amber-500/15 text-amber-200" },
   skipped: { label: "Skipped", cls: "border-slate-600 bg-slate-800/60 text-slate-400" },
   not_evaluated: { label: "Not evaluated", cls: "border-slate-600 bg-slate-800/60 text-slate-400" },
   unknown: { label: "Unknown", cls: "border-slate-700 bg-slate-900 text-slate-500" },
@@ -371,6 +395,15 @@ function checkRows(f: Forensics): { key: keyof Forensics["checks"]; title: strin
   return [
     { key: "speech_present", title: "Liveness · speech presence", icon: "wave", detail: "Gatekeeper confirms a live human voice is present" },
     { key: "single_speaker", title: "Single-speaker verification", icon: "user", detail: "pyannote diarization must find exactly one voice" },
+    {
+      key: "deepfake",
+      title: "Deepfake detection",
+      icon: "alert",
+      detail:
+        f.spoof?.score != null
+          ? `XLSR-SLS score ${signed2(f.spoof.score)} vs threshold ${signed2(f.spoof.threshold)} · ${f.spoof.mode} mode${f.spoof.mode === "monitor" ? " (logged only)" : ""}`
+          : "XLSR-SLS anti-spoofing model checks for AI-cloned speech",
+    },
     {
       key: "replay_defence",
       title: "Replay detection",
@@ -465,7 +498,7 @@ function ForensicsModal({ data, onClose }: { data: Forensics; onClose: () => voi
             </div>
             {sim == null ? (
               <div className="mt-3 rounded-xl border border-dashed border-slate-700 px-4 py-5 text-center text-sm text-slate-400">
-                Not computed. The attempt was stopped by the Gatekeeper before the voiceprint was compared.
+                Not computed. The attempt was stopped by the {data.checks.deepfake === "fail" ? "deepfake detector" : "Gatekeeper"} before the voiceprint was compared.
               </div>
             ) : (
               <>
@@ -721,6 +754,36 @@ function Header({ userName, onLogout }: { userName?: string; onLogout?: () => vo
   );
 }
 
+/** One-line summary of the deepfake check from the voice sign-in (shown at the top of the dashboard). */
+function SignInSecurityStrip({ spoof }: { spoof: SpoofCheck }) {
+  const scored = spoof.available && spoof.score != null && spoof.verdict !== "error";
+  const real = scored && spoof.verdict === "real";
+  const tone = !scored
+    ? "border-slate-700 bg-slate-900/60 text-slate-400"
+    : real
+      ? "border-emerald-500/30 bg-emerald-500/[0.07] text-emerald-200"
+      : "border-amber-400/40 bg-amber-500/10 text-amber-100";
+  const verdict = !scored ? "Not scored" : real ? "Looks real" : "Flagged as possibly synthetic";
+  return (
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border px-4 py-3 text-sm ${tone}`} role="status">
+      <Icon name="shield" className="h-4 w-4 shrink-0" />
+      <span className="font-semibold">Voice verified · Deepfake check: {verdict}</span>
+      {scored && spoof.score != null && (
+        <span className="font-mono text-xs opacity-80">
+          XLSR-SLS score {signed2(spoof.score)} (real if above {signed2(spoof.threshold)})
+        </span>
+      )}
+      <span className="text-xs opacity-60">
+        {!scored
+          ? "Detector off or not loaded on the identity provider."
+          : spoof.mode === "monitor"
+            ? "Monitor mode: logged for review, does not block."
+            : `${spoof.mode} mode`}
+      </span>
+    </div>
+  );
+}
+
 function Shell({ children, userName, onLogout }: { children: ReactNode; userName?: string; onLogout?: () => void }) {
   return (
     <div className="relative min-h-screen overflow-x-clip bg-slate-950 text-slate-100">
@@ -761,6 +824,7 @@ export default function Page() {
   const [authStep, setAuthStep] = useState(0); // active AUTH_STEPS index; AUTH_STEPS.length = all passed
   const [authResult, setAuthResult] = useState<"success" | "fail" | null>(null);
   const [loginForensics, setLoginForensics] = useState<Forensics | null>(null);
+  const [loginSpoof, setLoginSpoof] = useState<SpoofCheck | null>(null); // deepfake result of the voice sign-in
   const [inspect, setInspect] = useState<Forensics | null>(null);
   const closeInspect = useCallback(() => setInspect(null), []);
 
@@ -857,6 +921,7 @@ export default function Page() {
       balance: bal,
       transactions: SEED_TXNS,
     });
+    setLoginSpoof(parseSpoof(data.spoof_check));
     setAuthed(true);
     setSessionId(null);
     setDigits([]);
@@ -1079,6 +1144,7 @@ export default function Page() {
     setPendingTx(null);
     setInspect(null);
     setLoginForensics(null);
+    setLoginSpoof(null);
     setError(null);
     setSessionId(null);
     setDigits([]);
@@ -1119,8 +1185,8 @@ export default function Page() {
               ))}
             </ul>
 
-            <ol className="mt-8 flex max-w-lg flex-wrap items-center gap-x-3 gap-y-2 text-sm text-slate-400">
-              {["Coercion check", "Liveness check", "Voice match"].map((s, i) => (
+            <ol className="mt-8 flex max-w-xl flex-wrap items-center gap-x-3 gap-y-2 text-sm text-slate-400">
+              {["Coercion check", "Deepfake check", "Liveness check", "Voice match"].map((s, i) => (
                 <li key={s} className="flex items-center gap-3">
                   <span className="flex items-center gap-2">
                     <span className="flex h-6 w-6 items-center justify-center rounded-full border border-emerald-500/40 text-xs text-emerald-300">
@@ -1324,6 +1390,8 @@ export default function Page() {
   return (
     <Shell userName={account.name} onLogout={logout}>
       <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6 lg:py-12">
+        {loginSpoof && <SignInSecurityStrip spoof={loginSpoof} />}
+
         {/* ── Tier 1: Urdu voice agent (hero) ── */}
         <section
           id="voice-section"
