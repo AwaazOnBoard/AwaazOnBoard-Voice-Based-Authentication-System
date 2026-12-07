@@ -51,7 +51,12 @@ python -m pytest tests                  # unit + deepfake (about 20 s, most of i
 python -m pytest tests -v               # one line per test
 python -m pytest tests/unit/test_ut09_command_understanding.py   # a single test case
 python -m pytest tests -m slow -s       # CT-01 Whisper liveness (a few minutes on CPU)
+python -m pytest tests/deepfake/test_df05_real_checkpoint.py -m model -v   # DF-05 real deepfake model
 ```
+
+**Run the heavy tests on their own** (DF-05 and CT-01 are excluded from the default run). Each loads a large model;
+on top of everything the default run imports, a laptop with limited RAM can crash inside `torch.load`
+(Windows "access violation"). In a fresh process with nothing else open they load the same way the API does.
 
 Save a run for the record:
 
@@ -75,8 +80,8 @@ Some inputs are git-ignored, so the matching tests skip themselves when the file
 
 | Test | Needs |
 |------|-------|
-| UT-07 (third case), CT-01 | `backend/data/audio_digits/0-9.wav` |
-| DF-05 | `backend/models/deepfake_xlsr_sls_ft2.pt` |
+| UT-07 (third case), CT-01 | `backend/data/audio_digits/0-9.wav` (CT-01 also needs `-m slow`) |
+| DF-05 | `backend/models/deepfake_xlsr_sls_ft2.pt` (and `-m model`) |
 | CT-01 | the cached Whisper "small" weights (downloaded by the backend's first start) |
 
 ## Results

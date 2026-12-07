@@ -2,6 +2,8 @@
 
 Loads the deployed ft2 model exactly as the API does and scores a clip end to end.
 Skipped automatically when the git-ignored checkpoint is absent. Takes ~10-20 s and ~2.4 GB RAM.
+Excluded from the default run; run it alone:
+    python -m pytest tests/deepfake/test_df05_real_checkpoint.py -m model -v
 """
 from pathlib import Path
 

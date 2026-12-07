@@ -73,7 +73,7 @@ cd bank-frontend && npm install && npm run dev -- -p 3001
 
 ## Test / lint / build
 - **Test suite:** `tests/` (pytest; see `tests/README.md`). From the repo root with the backend venv: `python -m pytest tests`
-  (UT-01–UT-15 + DF-01–DF-05, no models, no real DB). `-m slow` runs CT-01 (real Whisper). Manual ST cases: `tests/system/SYSTEM_TESTS.md`.
+  (UT-01–UT-15 + DF-01–DF-05, no models, no real DB). `-m slow` runs CT-01 (real Whisper); `-m model` runs DF-05 (real deepfake checkpoint), each on its own. Manual ST cases: `tests/system/SYSTEM_TESTS.md`.
 - Frontends: `npm run lint`, `npm run build`. Backends: no linter is configured.
 
 ## Conventions
