@@ -39,32 +39,89 @@ and calls the real project code; nothing is re-implemented, except the one inlin
 | DF-05 | Real ft2 checkpoint loads and scores end to end | `SpoofDetector` + `models/deepfake_xlsr_sls_ft2.pt` |
 | CT-01 | Whisper "small" liveness: correct answers accepted, replays rejected | `UrduASRInference` + `LivenessValidator` |
 
-## Running
+## How to run the tests
 
-From the repository root, with the backend venv active (it already has every library the code needs):
+> **Where:** the repository root (the folder that contains `backend/`, `bank-backend/` and `tests/`).
+> **Shell:** a normal Git Bash window (not VS Code's terminal; see *Memory* below).
+> **Servers:** none needed. Stop the backends and frontends first to free RAM.
 
-```bash
-cd backend && source venv/Scripts/activate && cd ..      # Windows Git Bash
-pip install -r tests/requirements-test.txt               # once: pytest
+### Step 0: one-time setup
 
-python -m pytest tests                  # unit + deepfake (about 20 s, most of it importing torch)
-python -m pytest tests -v               # one line per test
-python -m pytest tests/unit/test_ut09_command_understanding.py   # a single test case
-python -m pytest tests -m slow -s       # CT-01 Whisper liveness (a few minutes on CPU)
-python -m pytest tests/deepfake/test_df05_real_checkpoint.py -m model -v   # DF-05 real deepfake model
-```
-
-**Run the heavy tests on their own** (DF-05 and CT-01 are excluded from the default run). Each loads a large model;
-on top of everything the default run imports, a laptop with limited RAM can crash inside `torch.load`
-(Windows "access violation"). In a fresh process with nothing else open they load the same way the API does.
-
-Save a run for the record:
+Activate the backend virtual environment (it already has every library the project uses), then add pytest:
 
 ```bash
-python -m pytest tests -v | tee tests/results/unit_and_deepfake_results.txt
+cd "/e/Semester-7-8-9/Semester 8/FYP/Repos/Telephony-Speaker-Verification/Telephony-Speaker-Verification"
+source backend/venv/Scripts/activate
+
+pip install -r tests/requirements-test.txt --dry-run   # optional: shows it adds only pytest, iniconfig, pluggy
+pip install -r tests/requirements-test.txt
 ```
 
-CT-01 writes its own per-challenge table to `tests/results/ct01_whisper_liveness_latest.txt`.
+### Step 1: main run (unit + deepfake logic)
+
+```bash
+python -m pytest tests -v
+```
+
+| | |
+|---|---|
+| **Runs** | UT-01 to UT-15 and DF-01 to DF-04 |
+| **Needs** | nothing: no models, no servers, no database |
+| **Time** | ~20 s (mostly importing torch and the audio libraries) |
+| **Expected** | `125 passed, 3 deselected` (the 3 deselected are the heavy tests below) |
+
+### Step 2: real deepfake model (DF-05)
+
+```bash
+python -m pytest tests/deepfake/test_df05_real_checkpoint.py -m model -v
+```
+
+| | |
+|---|---|
+| **Runs** | DF-05: loads `backend/models/deepfake_xlsr_sls_ft2.pt` the way the API does and scores clips |
+| **Needs** | the checkpoint file (skips itself if absent), ~2.4 GB free RAM |
+| **Time** | ~20 s |
+| **Expected** | `2 passed` |
+
+### Step 3: real Whisper liveness (CT-01)
+
+```bash
+python -m pytest tests -m slow -s
+```
+
+| | |
+|---|---|
+| **Runs** | CT-01: 30 random challenges through Whisper "small", as in the report's liveness table |
+| **Needs** | `backend/data/audio_digits/0-9.wav` and the cached Whisper "small" weights |
+| **Time** | a few minutes on CPU (~2 s per answer plus ~30 s model load) |
+| **Expected** | `1 passed`; correct answers accepted ≥ 27 / 30 (report: 29 / 30), replays accepted 0 / 30 |
+| **Output** | per-challenge table in `tests/results/ct01_whisper_liveness_latest.txt` (`-s` also prints the summary) |
+
+### Handy variations
+
+```bash
+python -m pytest tests                                            # same as step 1, one dot per test
+python -m pytest tests/unit -v                                    # only UT-01 to UT-15
+python -m pytest tests/deepfake -v                                # only DF-01 to DF-04
+python -m pytest tests/unit/test_ut09_command_understanding.py -v # a single test case
+python -m pytest tests -v | tee tests/results/unit_and_deepfake_results.txt   # save a run for the record
+```
+
+### Memory
+
+Steps 2 and 3 each load a large model, so they are **excluded from the default run** and run on their own.
+Loading the deepfake model on top of everything step 1 imports crashed `torch.load` on the project laptop
+(Windows "access violation"); in its own process it loads exactly as the API does. Running the tests while
+all five services, Docker Desktop and VS Code are open can also run the laptop out of memory (VS Code
+"reason: oom"), so close them first.
+
+### Results on the project laptop (Windows 11, Python 3.11.9, 2026-12-07)
+
+| Step | Command | Result |
+|------|---------|--------|
+| 1 | `python -m pytest tests -v` | **125 passed**, 3 deselected in 19.3 s |
+| 2 | `python -m pytest tests/deepfake/test_df05_real_checkpoint.py -m model -v` | **2 passed** in 19.0 s |
+| 3 | `python -m pytest tests -m slow -s` | see `results/ct01_whisper_liveness_latest.txt` |
 
 ## Isolation: what the tests do *not* touch
 
@@ -86,5 +143,6 @@ Some inputs are git-ignored, so the matching tests skip themselves when the file
 
 ## Results
 
-`results/unit_and_deepfake_results.txt`: 124 passed, 3 skipped (the files above were not present
-in that environment). On the project laptop, UT-07 and DF-05 run too.
+- `results/unit_and_deepfake_results.txt`: a full verbose run (cloud replica; 124 passed there because the
+  digit clips and checkpoint were not present). The laptop results are in the table under *How to run*.
+- `results/ct01_whisper_liveness_latest.txt`: written by step 3.
