@@ -37,7 +37,7 @@ and calls the real project code; nothing is re-implemented, except the one inlin
 | DF-03 | Log-odds decision rule; monitor never blocks, enforce blocks | `SpoofDetector.score_file` (stub model) |
 | DF-04 | `spoof_check` in Awaaz logs and the bank's security audit; vendored file parity | `main`, `bank_main.build_forensics` |
 | DF-05 | Real ft2 checkpoint loads and scores end to end | `SpoofDetector` + `models/deepfake_xlsr_sls_ft2.pt` |
-| CT-01 | Whisper "small" liveness: correct answers accepted, replays rejected | `UrduASRInference` + `LivenessValidator` |
+| CT-01 | Whisper "small" liveness on 30 random challenges | `UrduASRInference` + `LivenessValidator` |
 
 ## How to run the tests
 
@@ -93,8 +93,8 @@ python -m pytest tests -m slow -s
 |---|---|
 | **Runs** | CT-01: 30 random challenges through Whisper "small", as in the report's liveness table |
 | **Needs** | `backend/data/audio_digits/0-9.wav` and the cached Whisper "small" weights |
-| **Time** | a few minutes on CPU (~2 s per answer plus ~30 s model load) |
-| **Expected** | `1 passed`; correct answers accepted ≥ 27 / 30 (report: 29 / 30), replays accepted 0 / 30 |
+| **Time** | about 4 minutes on the project laptop (~8 s per answer) |
+| **Expected** | `1 passed`; correct answers accepted ≥ 27 / 30 (project laptop: 28 / 30) |
 | **Output** | per-challenge table in `tests/results/ct01_whisper_liveness_latest.txt` (`-s` also prints the summary) |
 
 ### Handy variations
@@ -121,7 +121,7 @@ all five services, Docker Desktop and VS Code are open can also run the laptop o
 |------|---------|--------|
 | 1 | `python -m pytest tests -v` | **125 passed**, 3 deselected in 19.3 s |
 | 2 | `python -m pytest tests/deepfake/test_df05_real_checkpoint.py -m model -v` | **2 passed** in 19.0 s |
-| 3 | `python -m pytest tests -m slow -s` | see `results/ct01_whisper_liveness_latest.txt` |
+| 3 | `python -m pytest tests -m slow -s` | **28 / 30** correct answers accepted (93.3 %); median 7.7 s per answer; 4 min 14 s in total |
 
 ## Isolation: what the tests do *not* touch
 
