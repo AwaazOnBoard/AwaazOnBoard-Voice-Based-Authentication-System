@@ -142,7 +142,7 @@ def main() -> None:
                 print(f"  {n}/{len(todo)}  {el / n:.1f} s/clip  ETA {el / n * (len(todo) - n) / 60:.0f} min", flush=True)
     log_event(f"gen_xtts_eval: +{n} clones")
     allm = pd.read_csv(man_path)
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print(f"xtts clones {len(allm)} | flags { {k: int(v) for k, v in allm.flag.value_counts().items()} } | speakers {allm.speaker.nunique()}")
     print(f"ratio median {allm.ratio.median():.2f}  p5 {allm.ratio.quantile(.05):.2f}  p95 {allm.ratio.quantile(.95):.2f}")
     print("=========================================================")

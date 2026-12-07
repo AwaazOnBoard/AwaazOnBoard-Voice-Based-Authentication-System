@@ -38,7 +38,7 @@ echo ===================================================
 
 REM ---------- 0. Prerequisites ----------
 if not exist "%PY%" (
-  echo [ERROR] Backend venv not found at backend\venv. Create it first ^(see CLAUDE.md, Local dev^).
+  echo [ERROR] Backend venv not found at backend\venv. Create it first ^(see README.md, Getting started^).
   goto :fail
 )
 where npm >nul 2>nul || ( echo [ERROR] Node.js / npm not found on PATH. & goto :fail )

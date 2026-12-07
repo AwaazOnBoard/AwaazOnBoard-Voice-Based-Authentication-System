@@ -1,5 +1,5 @@
 {
-  "_comment": "Single source of truth for the deepfake-defense pipeline. Explanations live in docs/DEEPFAKE_TRACKER.md. Change values only together with a Decisions-log entry.",
+  "_comment": "Single source of truth for the deepfake-defense pipeline. Change values only together with a Decisions-log entry.",
   "repo": {
     "url": "https://github.com/Haseeb-Sultan-NU/AwaazOnBoard-Voice-Based-Authentication-System.git",
     "branch": "feature/deepfake-defense",
@@ -93,7 +93,7 @@
     "threshold": "EER threshold on dev e2 primary; accept as bona fide iff score > tau"
   },
   "train": {
-    "_comment": "P5 recipe (tracker \u00a76, D3/D4). Changing any value changes config_hash -> train.py refuses to resume an old run with it.",
+    "_comment": "P5 recipe. Changing any value changes config_hash -> train.py refuses to resume an old run with it.",
     "init": "pretrained",
     "train_sets": [
       "train:e1"

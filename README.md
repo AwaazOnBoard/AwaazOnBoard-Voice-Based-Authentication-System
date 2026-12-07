@@ -221,7 +221,7 @@ bank-frontend/            FinSecure portal (:3001)
 deepfake/                 deepfake detector training and evaluation pipeline (Colab notebook + scripts)
 tests/                    pytest suite + manual system test checklist (see tests/README.md)
 report/                   FYP-II final report (LaTeX)
-docs/                     architecture, progress log, deepfake tracker, demo Q&A
+docs/                     architecture reference, demo Q&A
 run_local.bat             start the whole stack locally in one terminal
 start.bat, docker-compose.yml   Docker deployment
 ```
@@ -492,9 +492,6 @@ Interactive docs with every parameter: http://localhost:8000/docs and http://loc
 | File | What |
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | per-module map, every endpoint, data model, flows, configuration |
-| [`docs/PROGRESS.md`](docs/PROGRESS.md) | status, known issues, decisions log |
-| [`docs/DEEPFAKE_TRACKER.md`](docs/DEEPFAKE_TRACKER.md) | deepfake work: specifications, frozen-evaluation rules, run log |
-| [`docs/REPORT_NOTES.md`](docs/REPORT_NOTES.md) | every deepfake decision, number and limitation |
 | [`docs/DEMO_QA.md`](docs/DEMO_QA.md) | examiner-style questions and answers |
 | [`tests/README.md`](tests/README.md) | test suite guide |
 | `report/` | FYP-II final report (LaTeX, FAST Development template) |

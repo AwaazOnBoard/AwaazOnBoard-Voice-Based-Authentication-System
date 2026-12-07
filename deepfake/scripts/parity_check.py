@@ -83,7 +83,7 @@ def main() -> None:
         report[k] = {"max_abs_diff_logprob": d, "same_decisions": same}
         ok &= d < TOL and same
     lo_ref = ref[:, 1] - ref[:, 0]
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     import transformers
     print(f"torch {torch.__version__} | transformers {transformers.__version__} | windows {len(X)} | tol {TOL}")
     for k, v in report.items():
@@ -94,7 +94,7 @@ def main() -> None:
     print("PARITY:", "PASS" if ok else "FAIL")
     print("=========================================================")
     if not ok:
-        sys.exit("Parity FAILED. Do not run P3.3. Paste the block to Claude.")
+        sys.exit("Parity FAILED. Do not run P3.3. Check the block above.")
     tmp = LOCAL / "tmp" / "parity_ref.npz"
     np.savez(tmp, X=X, ref=ref.astype(np.float32), names=np.array(names))
     atomic_copy(tmp, DRIVE / CFG["pretrained"]["parity_ref_drive_path"])

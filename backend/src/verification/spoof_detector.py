@@ -1,4 +1,4 @@
-"""Deepfake (synthetic-speech) detector stage: XLSR-SLS fine-tuned for Urdu (see docs/DEEPFAKE_TRACKER.md).
+"""Deepfake (synthetic-speech) detector stage: XLSR-SLS fine-tuned for Urdu (FYP-II report, Section 4.4).
 
 Runs AFTER the Gatekeeper (the detector scores silence/noise as "real", so the no-speech check must come first).
 
@@ -25,7 +25,7 @@ SR = 16000
 PEAK = 0.95
 BANDLIMIT_HZ = 7000.0
 DEFAULT_CKPT = "models/deepfake_xlsr_sls_ft2.pt"
-DEFAULT_THRESHOLD = -0.8783     # ft2 EER threshold on DEV-LUMS E2 (tracker §16); recalibrate on in-domain audio
+DEFAULT_THRESHOLD = -0.8783     # ft2 EER threshold on DEV-LUMS E2; recalibrate on in-domain audio
 MODEL_TAG = "xlsr-sls-ft2"
 
 

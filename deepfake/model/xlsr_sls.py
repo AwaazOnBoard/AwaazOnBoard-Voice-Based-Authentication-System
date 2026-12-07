@@ -1,6 +1,6 @@
 """XLSR-SLS (Zhang, Wen, Hu, ACM MM 2024) re-implemented on HF `transformers` (no fairseq).
 
-Spec: docs/DEEPFAKE_TRACKER.md §4. Weights: the paper's MMpaper_model.pth (fairseq key names), remapped here.
+Weights: the paper's MMpaper_model.pth (fairseq key names), remapped here.
 
 Why the encoder loop is hand-written (do NOT replace with output_hidden_states):
   * transformers v4 returns [pre-layer input, layer0..layer22, LayerNorm(layer23)], v5 returns the raw layer outputs.

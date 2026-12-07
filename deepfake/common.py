@@ -1,6 +1,6 @@
 """Shared helpers for the deepfake-defense pipeline (Colab-first).
 
-Design rules (see docs/DEEPFAKE_TRACKER.md, "Colab & Drive operating manual"):
+Design rules:
 - Google Drive = durable storage (survives timeouts / account switches). Never train or
   read thousands of small files from it directly; it is slow.
 - /content (Colab local SSD) = fast scratch. Anything there is lost on disconnect.

@@ -81,6 +81,6 @@ def self_check(model, dev, tol: float | None = None) -> float:
     d = float(np.abs(logprobs(model, ref["X"], dev) - ref["ref"]).max())
     if d > tol:
         raise SystemExit(f"SELF-CHECK FAILED: max |Δlogprob| = {d:.2e} > {tol}. The model port no longer matches "
-                         "the reference (library version change?). Stop and tell Claude.")
+                         "the reference (library version change?). Stop and investigate.")
     print(f"self-check ok (max |Δlogprob| = {d:.1e})")
     return d

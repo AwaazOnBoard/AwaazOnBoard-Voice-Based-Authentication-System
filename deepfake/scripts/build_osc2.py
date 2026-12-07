@@ -216,7 +216,7 @@ def main() -> None:
     import numpy as np
     import soundfile as sf
     from scipy.signal import welch
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print(f"mode {a.mode} | LENGTH_ODD excluded {len(odd)} | dropped after trim/errors {len(dropped_all)} {dropped_all[:4]}")
     print(f"{'set':10}{'cond':5}{'files':>7}{'real':>6}{'fake':>6}{'spk':>5}{'min':>8}  manifest_sha256")
     for s in summary:

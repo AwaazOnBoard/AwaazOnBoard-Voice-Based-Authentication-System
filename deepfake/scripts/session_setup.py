@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from deepfake.common import CFG, DRIVE, LOCAL, ensure_dirs, is_done, log_event, read_marker  # noqa: E402
 
-# Ordered list of pipeline steps (marker names). Keep in sync with docs/DEEPFAKE_TRACKER.md.
+# Ordered list of pipeline steps (marker names).
 STEPS = [
     ("p1_download_lums", "P1  LUMS Urdu dataset archived on Drive"),
     ("p1_inventory_lums", "P1  Inventory + full manifest written"),

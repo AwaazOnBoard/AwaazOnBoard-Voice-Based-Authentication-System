@@ -31,7 +31,7 @@ def main() -> None:
     atomic_copy(tmp, DRIVE / "manifests" / "lums_split.csv")
     split_sha = sha256_file(SPLIT_JSON)
 
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print("split_json_sha256:", split_sha)
     print("duplicate_sha256_files:", int(df.duplicated("sha256", keep=False).sum()))
     g = df.groupby(["split", "label"]).agg(files=("relpath", "count"), speakers=("speaker", "nunique"),

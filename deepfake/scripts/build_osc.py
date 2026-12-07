@@ -169,7 +169,7 @@ def main() -> None:
     import numpy as np
     import soundfile as sf
     from scipy.signal import welch
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print("excluded LENGTH_ODD clones:", len(odd), "| dropped after trim/errors:", len(dropped_all), dropped_all[:5])
     print("CAL speakers :", cal, [spk_gender[s][:1] for s in cal])
     ev = sorted(set(spk_gender) - set(cal))

@@ -1,6 +1,6 @@
 # Architecture — Awaaz × FinSecure
 
-Snapshot: 2026-11-16, branch `feature/finsecure-bank-integration`. Line numbers are approximate.
+Line numbers are approximate.
 Keep this file in sync with the code: update it whenever a module, endpoint or flow changes.
 
 ---
@@ -195,7 +195,7 @@ There is no bank session: every command is authenticated only by the voice match
 | `/console/authenticate` | agent verifies a caller: `/enroll/check/{cnic}` → `/authenticate/challenge` → `/authenticate/verify` |
 | `/console/logs` | forensic AuthLog viewer `GET /logs` |
 | `/console/settings` | profile, password, staff voice enroll/revoke, delete account |
-| `/console/api-management` | B2B docs + sandbox: enroll/verify with `?sandbox=true` (see PROGRESS bug), mock `/api/v1/verify` |
+| `/console/api-management` | B2B docs + sandbox: enroll/verify with `?sandbox=true` (known issue: the backend reads `sandbox` as a form field, so this flag is ignored), mock `/api/v1/verify` |
 | `/playground` | public demo: enroll (same blob ×3) → challenge → verify, no auth |
 | `/docs` | placeholder |
 | `components/Navbar.tsx`, `console/layout.tsx` | nav/sidebar, logout |
@@ -252,10 +252,10 @@ scope by `current_user.cnic` through the `_scoped_*` helpers (super admin = glob
   `speechbrain/spkrec-ecapa-voxceleb`. **OpenAI Whisper** `small` (downloaded to `~/.cache/whisper` or `$XDG_CACHE_HOME/whisper`).
   In Docker everything is baked in at build time and the network is never used at runtime.
 - **Local model file**: `backend/models/best_urdu_triplet_ecapa.pth` (fine-tuned ECAPA, triplet loss, Urdu).
-  The training/evaluation code is **not in this repo** (see PROGRESS open questions).
+  The speaker-model training code is not in this repo (training and results: FYP-II report, Chapter 4).
 - **Env var names** (values live in git-ignored `.env` files; never commit them):
   - root `.env` (compose): `DOCKER_USER`, `HF_TOKEN`, optional `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`.
-  - `backend/.env` (local dev, read by `load_dotenv`): `HF_TOKEN`, `DATABASE_URL` (assumed; unconfirmed).
+  - `backend/.env` (local dev, read by `load_dotenv`): `HF_TOKEN`, `DATABASE_URL`.
   - awaaz-backend: `DATABASE_URL`, `HF_HUB_OFFLINE`, `XDG_CACHE_HOME`, `HF_HOME`.
   - bank-backend: `AWAAZ_API_URL`, `BANK_DATABASE_URL`, `BANK_CORS_ORIGINS`, `BANK_ASR_DEVICE`, `WHISPER_CACHE_DIR`.
   - awaaz-ui: `AWAAZ_API_INTERNAL_URL` (build arg + env).

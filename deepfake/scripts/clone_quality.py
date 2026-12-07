@@ -64,7 +64,7 @@ def main() -> None:
                      "asr_clone": difflib.SequenceMatcher(None, norm(transcribe(xc)), norm(r.sentence)).ratio(),
                      "asr_real": difflib.SequenceMatcher(None, norm(transcribe(xr)), norm(r.sentence)).ratio()})
     d = pd.DataFrame(rows)
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print(f"generator folder: {a.clones_dir} | clips: {len(d)} | speakers: {m.speaker.nunique()}")
     print(f"speaker similarity (ECAPA cos to speaker centroid): clone median {d.cos_clone.median():.3f} | real median {d.cos_real.median():.3f}")
     print(f"intelligibility (Whisper-small vs sentence, 0..1): clone median {d.asr_clone.median():.3f} | real median {d.asr_real.median():.3f}")

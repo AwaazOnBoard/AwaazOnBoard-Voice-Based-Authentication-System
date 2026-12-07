@@ -29,7 +29,7 @@ def check_manifest(split: str, cond: str) -> str:
     h = sha256_file(p)
     if name in FROZEN and h != FROZEN[name]:
         raise RuntimeError(f"FROZEN MANIFEST CHANGED: {name} sha256 {h[:12]} != {FROZEN[name][:12]}. "
-                           "The frozen set was rebuilt or edited. Stop and tell Claude; do not score on it.")
+                           "The frozen set was rebuilt or edited. Stop; do not score on it.")
     return h
 
 

@@ -4,7 +4,7 @@
   python deepfake/scripts/train.py --run ft1          # real run; re-run the same command after any disconnect
   python deepfake/scripts/train.py --run ft2 --profile ft2   # D11-B: same recipe, + TRAIN-OSC clone data (config.json train_profiles)
 
-Bulletproofing (tracker §15):
+Bulletproofing:
   * auto-resume from <run>_last.pt (local SSD copy if newer, else Drive), mid-epoch, at an exact batch position
   * deterministic data order + augmentation (seeded by run seed, epoch, index), so a resumed epoch is identical
   * checkpoint = model + optimizer + GradScaler + epoch/batch/step + RNG + best metric + history + config hash + git
@@ -384,7 +384,7 @@ def main():
                 skipped_in_row = skipped_in_row + 1 if skipped else 0
                 if skipped_in_row >= TC["max_skipped_steps"]:
                     sys.exit(f"{skipped_in_row} optimizer steps in a row had inf/NaN gradients. Stopping WITHOUT saving. "
-                             "Re-run to resume from the last good checkpoint; if it repeats, paste the log to Claude.")
+                             "Re-run to resume from the last good checkpoint; if it repeats, check the log.")
                 if not skipped:
                     st["opt_step"] += 1
                 if b % (20 * a.accum) == 0:
@@ -437,7 +437,7 @@ def main():
         if STOP["flag"]:
             return
 
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print(f"run={a.run} config={chash} git={ghash} best_epoch={st['best']['epoch']} best_select_EER={100 * st['best']['select']:.2f}%")
     for r in st["history"]:
         d = r["dev"]
@@ -467,7 +467,7 @@ def smoke_report(model, dev, ck, state, t_ep, seen, n_items):
         p.unlink(missing_ok=True)
     purge = purge_trashed([ck.last_name])
     ep_min = n_items / rate / 60
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print(f"SMOKE: {seen} clips in {el:.0f}s = {rate:.2f} clips/s (incl. worker start) | GPU peak {mem:.1f} GB")
     print(f"est. train time per epoch ~{ep_min:.0f} min (+ ~4 min DEV) -> 10 epochs ~{10 * (ep_min + 4) / 60:.1f} h")
     print(f"checkpoint: {where} | save {t_save:.0f}s | reload identical = {same} | optimizer state saved = {opt_ok}")

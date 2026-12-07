@@ -148,7 +148,7 @@ def main() -> None:
                 print(f"  {i + 1}/{len(todo)}  ok {n_ok}  length_odd {n_odd}  {el / (i + 1):.1f} s/clip  ETA {el / (i + 1) * (len(todo) - i - 1) / 60:.0f} min", flush=True)
     log_event(f"osc2_generate: +{len(todo)} clones")
     allm = pd.read_csv(man_path)
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print(f"clones total {len(allm)} | flags { {k: int(v) for k, v in allm.flag.value_counts().items()} } | by split { {k: int(v) for k, v in allm.groupby('split').size().items()} }")
     print(f"ratio median {allm.ratio.median():.2f}  p5 {allm.ratio.quantile(.05):.2f}  p95 {allm.ratio.quantile(.95):.2f}")
     print(f"speakers with clones {allm.speaker.nunique()}")

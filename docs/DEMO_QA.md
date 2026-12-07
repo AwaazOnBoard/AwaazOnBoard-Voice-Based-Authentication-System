@@ -1,6 +1,6 @@
 # Demo Q&A (deepfake detector)
 
-Questions an examiner may ask, with answers backed by our logged results (`docs/DEEPFAKE_TRACKER.md` §11).
+Questions an examiner may ask, with answers backed by our logged results (FYP-II report, Section 4.4).
 Add new entries at the bottom.
 
 ---
@@ -35,7 +35,7 @@ narrowband error by about 60 %, and the gap between clean and narrowband shrank 
 ---
 
 ## Q2. What if we retrain on real 2G phone audio? Would it improve 2G and keep the clean 3.2 %? Or should we run two models?
-*Asked 2026-11-27. Reconstructed 2026-11-30 from the question (the original chat answer was not saved verbatim). These are reasoned expectations, **not measurements**: no real-2G run exists yet, so no numbers are quoted.*
+*These are reasoned expectations, **not measurements**: no real-2G run exists yet, so no numbers are quoted.*
 
 **Short answer:** retraining on real 2G audio should help real 2G calls, and a single model can very likely keep its clean
 performance if the training mix still contains clean and wideband audio. This has to be verified, not assumed. Two separate

@@ -67,7 +67,7 @@ def main() -> None:
     rec = res["sets"]["CAL-OSC pooled E1-E3"]["taus"]["bfrej5"]["tau"]
     res["recommended_backend_tau"] = rec
     atomic_write_json(res, run_dir / "calibration.json")
-    print("\n========= PASTE EVERYTHING ABOVE BACK TO CLAUDE =========")
+    print("\n========= END OF RESULTS =========")
     print(f"Suggested backend setting (pooled CAL-OSC, bona-fide reject <= 5 %): AWAAZ_SPOOF_THRESHOLD={rec:.4f}")
 
 

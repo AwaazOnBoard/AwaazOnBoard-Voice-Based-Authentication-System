@@ -60,7 +60,7 @@ def main() -> None:
         sys.exit("No audio files found - check the download.")
     for k, v in lums["expected_files"].items():
         if counts.get(k, 0) != v:
-            print(f"WARNING: {k}: expected {v}, got {counts.get(k, 0)} (dataset may have been updated; note it in the tracker)")
+            print(f"WARNING: {k}: expected {v}, got {counts.get(k, 0)} (dataset may have been updated; note it)")
 
     # --- archive -> Drive ---
     local_tar = LOCAL / "tmp" / Path(lums["drive_archive"]).name

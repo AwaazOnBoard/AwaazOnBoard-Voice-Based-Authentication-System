@@ -148,14 +148,14 @@ def main() -> None:
     n_all = len(df)
     df = df[(df.up_votes >= 2) & (df.down_votes == 0)].copy()
     if not len(df):
-        sys.exit(f"vote filter removed all {n_all} rows. Show the validated.tsv / up_votes / down_votes lines above to Claude.")
+        sys.exit(f"vote filter removed all {n_all} rows. Show the validated.tsv / up_votes / down_votes lines above.")
     orig_names = {p.name for p in Path(a.orig_dir).rglob("*.mp3")}
     orig_rows = df[df.base.isin(orig_names)]
     orig_clients = set(orig_rows.client_id)
     print(f"validated+voted clips {len(df)} | original clip files found {len(orig_names)} | matched to rows {len(orig_rows)} "
           f"| original speakers {len(orig_clients)} (expected 25)")
     if len(orig_clients) != 25:
-        sys.exit("Could not identify exactly the 25 original speakers from their file names. STOP and show this to Claude: "
+        sys.exit("Could not identify exactly the 25 original speakers from their file names. STOP: "
                  f"sample names {sorted(orig_names)[:5]}")
     orig_sent = set(orig_rows.sentence.astype(str))
     df = df[~df.client_id.isin(orig_clients) & ~df.sentence.astype(str).isin(orig_sent)]
@@ -228,7 +228,7 @@ def main() -> None:
     atomic_write_json(info, out / "osc2_speakers.json")
     sel.to_csv(out / "selection.csv", index=False)               # written LAST: its existence = "selection finished"
     log_event(f"osc2_select: {info['n_train']} train + {info['n_dev']} dev speakers")
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print(json.dumps(info, indent=1))
     print(f"files: {len(sel)} ({(sel.role == 'real').sum()} real + {(sel.role == 'ref').sum()} ref) in {out}")
     print(f"median cos per split: {sel.groupby('split').cos.median().round(3).to_dict()}")

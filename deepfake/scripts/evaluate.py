@@ -3,7 +3,7 @@
   python deepfake/scripts/evaluate.py --run baseline                       # pretrained XLSR-SLS (P3.3)
   python deepfake/scripts/evaluate.py --run ft1 --ckpt /content/drive/MyDrive/AwaazDeepfake/checkpoints/ft1/best.pt
 
-Protocol (tracker §8): score = log-odds; primary = first 64,600 samples (tile if shorter); secondary = mean over
+Protocol: score = log-odds; primary = first 64,600 samples (tile if shorter); secondary = mean over
 <=4 non-overlapping windows. tau = EER threshold on DEV e2 (primary), then applied unchanged to every EVAL condition.
 Resumable: per-file scores are saved to Drive results/<run>/scores_<split>_<cond>.csv every ~200 files; finished
 files are skipped on re-run. Requires a GPU (refuses CPU unless --allow-cpu).
@@ -134,7 +134,7 @@ def main() -> None:
     metrics["tau_dev_e2"] = tau
     atomic_write_json(metrics, run_dir / "metrics.json")
 
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print(f"run={a.run} ckpt={rep.get('ckpt')} git={metrics['git']} torch={torch.__version__} transformers={transformers.__version__}")
     print(f"tau (dev e2 EER threshold, log-odds): primary={tau['score_primary']:.4f}  multi={tau['score_multi']:.4f}")
     for col in ["score_primary", "score_multi"]:

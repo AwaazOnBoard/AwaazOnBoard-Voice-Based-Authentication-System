@@ -4,7 +4,7 @@ Reads the local extracted copy (/content/work/raw/lums), never Drive directly.
 Writes (atomically) to Drive:
   manifests/lums_all.csv          one row per audio file (path, label, attack, speaker, sr, duration, sha256 ...)
   manifests/lums_inventory.json   summary used to decide the speaker split (P2)
-Prints a summary you paste back to Claude to freeze the split.
+Prints a summary used to freeze the split.
 
 F0 column = median pitch of a few bona fide clips per speaker. It is ONLY a gender hint
 (< ~165 Hz usually male) so the eval split can contain both genders; it is not used for training.
@@ -100,7 +100,7 @@ def main() -> None:
     atomic_write_json(summary, DRIVE / "manifests" / "lums_inventory.json")
 
     # --- print what to paste back ---
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     for k in ["total_files", "unreadable", "per_folder", "sample_rates", "channels", "subtypes",
               "duration_s", "clips_shorter_than_window", "speakers", "f0_median_hz_hint", "manifest_sha256"]:
         print(f"{k}: {summary[k]}")

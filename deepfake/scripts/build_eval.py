@@ -3,7 +3,7 @@
 Input : Drive manifests/lums_split.csv  +  local raw clips (/content/work/raw/lums, restored by MASTER SEQUENCE)
 Output: Drive processed/<set>_<cond>.tar  and  manifests/proc_<set>_<cond>.csv  (per-file sha256)
 
-Sets / conditions (docs/DEEPFAKE_TRACKER.md §7.4-7.5):
+Sets / conditions:
   train: e1                     (training augmentation is applied on the fly later, never stored)
   dev  : e1, e2                 (threshold + early stopping use dev e2)
   eval : e1, e2, e3             (FROZEN: built once, never rebuilt)
@@ -262,7 +262,7 @@ def main() -> None:
             mark_done(f"p2_set_{split}", {"files": int(len(d)), "dropped": len(dropped)})
             log_event(f"p2_set_{split}: DONE files={len(d)} dropped={len(dropped)}")
 
-    print("\n========= PASTE EVERYTHING BELOW BACK TO CLAUDE =========")
+    print("\n========= RESULTS =========")
     print("dedupe:", dupinfo)
     print("dropped after trim/errors:", len(all_dropped), all_dropped[:6])
     print(f"{'set':6}{'cond':5}{'files':>7}{'real':>6}{'fake':>6}{'min':>8}  manifest_sha256")
